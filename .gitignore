@@ -13,3 +13,6 @@ data/
 
 # Cấu hình cá nhân của VS Code
 .vscode/
+
+data/
+*.joblib
