@@ -1,0 +1,15 @@
+# Môi trường ảo Python
+venv/
+
+# File cache của Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dữ liệu dataset nặng & database
+data/
+*.csv
+*.db
+
+# Cấu hình cá nhân của VS Code
+.vscode/
