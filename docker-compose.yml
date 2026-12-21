@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: phishing-db
+    environment:
+      POSTGRES_DB: phishing_db
+      POSTGRES_USER: phishing_user
+      POSTGRES_PASSWORD: phishing_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phishing_user -d phishing_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: .
+    container_name: phishing-api
+    command: uvicorn api:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql://phishing_user:phishing_pass@db:5432/phishing_db
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: .
+    container_name: phishing-web
+    command: streamlit run app.py --server.address=0.0.0.0 --server.port=8501
+    environment:
+      DATABASE_URL: postgresql://phishing_user:phishing_pass@db:5432/phishing_db
+    ports:
+      - "8501:8501"
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+volumes:
+  postgres_data:

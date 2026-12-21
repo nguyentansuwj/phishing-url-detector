@@ -1,0 +1,11 @@
+cat << 'EOF' > .dockerignore
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.gitignore
+*.db
+data/malicious_phish.csv
+EOF

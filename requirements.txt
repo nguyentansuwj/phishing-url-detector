@@ -4,3 +4,6 @@ pandas
 joblib
 tldextract
 pytest
+psycopg[binary]
+fastapi
+uvicorn
