@@ -5,7 +5,7 @@ from sklearn.model_selection import train_test_split
 
 from data_loader import load_and_clean_data, build_feature_matrix
 
-def train_model(csv_path: str = "data/malicious_phish.csv", sample_size: int | None = 10000, test_size: float = 0.2, random_state: int = 42):
+def train_model(csv_path: str = "data/malicious_phish.csv", sample_size: int | None = 100000, test_size: float = 0.2, random_state: int = 42):
     
     print("Đang tải và trích xuất đặc trưng...")
     df_clean = load_and_clean_data(csv_path, sample_size=sample_size)
