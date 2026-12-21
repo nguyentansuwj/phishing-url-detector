@@ -80,12 +80,14 @@ def main():
     print("Đang huấn luyện RandomForestClassifier (chia theo tên miền)...")
     rf = RandomForestClassifier(
         n_estimators=100,
+        max_depth=20,
         min_samples_leaf=2,
         random_state=1,
         n_jobs=-1,
     )
     rf.fit(X_train, y_train)
     joblib.dump(rf, MODEL_PATH, compress=3)
+
     print(f"Đã lưu Random Forest tại: {MODEL_PATH}")
 
     # 2. Huấn luyện TF-IDF Char N-gram (3,5) + Logistic Regression
