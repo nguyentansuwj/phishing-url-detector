@@ -16,7 +16,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# Khởi tạo cơ sở dữ liệu SQLite (tự tạo bảng nếu chưa có)
+
 init_db()
 
 
