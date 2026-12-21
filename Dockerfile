@@ -11,8 +11,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && curl -fSL -o /app/model.joblib \
-       https://github.com/nguyentansuwj/phishing-url-detector/releases/download/v1.0-models/model.joblib \
     && curl -fSL -o /app/model_text.joblib \
        https://github.com/nguyentansuwj/phishing-url-detector/releases/download/v1.0-models/model_text.joblib \
     && rm -rf /var/lib/apt/lists/*

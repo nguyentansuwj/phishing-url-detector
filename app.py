@@ -146,14 +146,15 @@ st.markdown(
 
 @st.cache_resource
 def load_model():
-    if not MODEL_PATH.exists():
+    rf = joblib.load(MODEL_PATH) if MODEL_PATH.exists() else None
+    text_m = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
+    if rf is None and text_m is None:
         raise FileNotFoundError(
-            f"Không tìm thấy mô hình tại {MODEL_PATH}. "
+            "Không tìm thấy mô hình (model.joblib hoặc model_text.joblib). "
             "Hãy chạy `python3 train.py` trước khi mở giao diện web."
         )
-    rf = joblib.load(MODEL_PATH)
-    text_m = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
     return rf, text_m
+
 
 
 try:
@@ -267,13 +268,19 @@ with tab_scan:
 
         # CỘT 2: Phân tích AI & Xác suất
         with col2:
-            model_title = "🤖 Phân tích AI (RF + N-gram)" if text_model is not None else "🤖 Phân tích AI (Random Forest)"
+            if model is not None and text_model is not None:
+                model_title = "🤖 Phân tích AI (RF + N-gram)"
+            elif text_model is not None:
+                model_title = "🤖 Phân tích AI (TF-IDF + N-gram)"
+            else:
+                model_title = "🤖 Phân tích AI (Random Forest)"
             mal_pct = max(0.0, min(100.0, float(r["confidence_malicious"])))
             bar_color = (
                 "#dc2626"
                 if mal_pct >= DANGER_THRESHOLD * 100
                 else ("#d97706" if mal_pct >= WARNING_THRESHOLD * 100 else "#22c55e")
             )
+
             st.markdown(
                 f"""
                 <div class="card">
