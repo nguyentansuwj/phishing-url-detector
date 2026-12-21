@@ -1,48 +1,125 @@
+import re
+from urllib.parse import urlsplit
+
 import joblib
 import pandas as pd
 
-from features import extract_features
+from config import MODEL_PATH, MODEL_TEXT_PATH
+from features import BRANDS, FREE_HOSTS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
+
+TRUSTED_DOMAINS = set().union(*BRANDS.values())
+
+BLOCKED_TRUSTED_SUBDOMAINS = {
+    "docs.google.com",
+    "drive.google.com",
+    "script.google.com",
+    "sites.google.com",
+    "forms.gle",
+    "github.com",
+    "gist.github.com",
+}
 
 
-def normalize_url(url: str) -> str:
-    url = url.strip()
-    if not url.startswith(("http://", "https://")):
-        url = "http://" + url
-    return url
+def is_trusted_domain(url: str, feats: dict) -> bool:
+    try:
+        p = urlsplit(url if "://" in url else "http://" + url)
+        host = (p.hostname or "").lower()
+    except ValueError:
+        return False
+
+    if (
+        feats["has_url_in_query"]
+        or feats["has_redirect_param"]
+        or (host == "google.com" and p.path.startswith("/url"))
+        or host in BLOCKED_TRUSTED_SUBDOMAINS
+        or any(host == h or host.endswith("." + h) for h in FREE_HOSTS)
+    ):
+        return False
+
+    ext = _TLD(host)
+    if not ext.domain or not ext.suffix:
+        return False
+    registered = f"{ext.domain}.{ext.suffix}".lower()
+    return registered in TRUSTED_DOMAINS
 
 
-def predict_url(url: str, model) -> dict:
-    clean_url = normalize_url(url)
+def predict_url(url: str, model, text_model=None) -> dict:
+    clean_url = url.strip()
     feats = extract_features(clean_url)
-    X_new = pd.DataFrame([feats])
+    gambling = is_gambling_url(clean_url)
 
-    pred = model.predict(X_new)[0]
-    proba = model.predict_proba(X_new)[0]
+    # Lớp 1: Whitelist các tên miền đã xác thực
+    if is_trusted_domain(clean_url, feats):
+        return {
+            "url": clean_url,
+            "level": "safe",
+            "label": "An toàn (Tên miền đã xác thực)",
+            "confidence_safe": 100.0,
+            "confidence_malicious": 0.0,
+            "is_gambling": False,
+            "fake_brand": False,
+            "features": feats,
+        }
+
+    # Kiểm tra giả mạo thương hiệu theo token (tránh pineappleshop chứa apple)
+    try:
+        host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower()
+    except ValueError:
+        host = ""
+    host_tokens = set(re.split(r"[.\-_]", host))
+    same_name = _TLD(host).domain in BRANDS and not feats["has_suspicious_tld"]
+    fake_brand = feats["is_typosquatting"] or (
+        not same_name and bool(host_tokens & BRANDS.keys())
+    )
+
+    # Lớp 2: Dự đoán bằng mô hình RF (+ trung bình với N-gram nếu có)
+    X_new = pd.DataFrame([feats])
+    p_rf = float(model.predict_proba(X_new)[0][1])
+
+    if text_model is not None:
+        vec, lr = text_model
+        p_text = float(lr.predict_proba(vec.transform([strip_scheme_and_www(clean_url)]))[0, 1])
+        p_mal = round(((p_rf + p_text) / 2.0) * 100, 2)
+    else:
+        p_mal = round(p_rf * 100, 2)
+
+    p_safe = round(100.0 - p_mal, 2)
+
+    if p_mal >= 70.0:
+        level, label = "danger", "Độc hại (Rủi ro cao)"
+    elif fake_brand:
+        level, label = "danger", "Nghi giả mạo thương hiệu"
+    elif gambling:
+        level, label = "warning", "Cảnh báo cờ bạc / cá độ trực tuyến"
+    elif p_mal >= 40.0:
+        level, label = "warning", "Nghi ngờ / Cần thận trọng"
+    else:
+        level, label = "safe", "An toàn"
 
     return {
         "url": clean_url,
-        "label": "Độc hại (1)" if pred == 1 else "An toàn (0)",
-        "confidence_safe": round(float(proba[0]) * 100, 2),
-        "confidence_malicious": round(float(proba[1]) * 100, 2),
+        "level": level,
+        "label": label,
+        "confidence_safe": p_safe,
+        "confidence_malicious": p_mal,
+        "is_gambling": gambling,
+        "fake_brand": bool(fake_brand),
+        "features": feats,
     }
 
 
 if __name__ == "__main__":
-    print("Đang nạp mô hình model.joblib...")
-    model = joblib.load("model.joblib")
+    model = joblib.load(MODEL_PATH)
+    text_model = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
     print("=== PHISHING URL DETECTOR (nhập 'exit' để thoát) ===")
-
     while True:
         user_url = input("\nNhập URL cần kiểm tra: ").strip()
         if user_url.lower() == "exit":
             break
         if not user_url:
             continue
-
-        result = predict_url(user_url, model)
-        print(f"-> URL chuẩn hóa: {result['url']}")
-        print(f"-> Kết quả: {result['label']}")
+        r = predict_url(user_url, model, text_model)
         print(
-            f"-> Độ tin cậy: An toàn {result['confidence_safe']}% | "
-            f"Độc hại {result['confidence_malicious']}%"
+            f"-> Kết quả: {r['label']} | "
+            f"An toàn: {r['confidence_safe']}% | Độc hại: {r['confidence_malicious']}%"
         )
