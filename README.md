@@ -57,3 +57,82 @@ phishing-url-detector/
 ├── requirements.txt         # Danh sách thư viện Python (bao gồm psycopg[binary], fastapi, uvicorn)
 ├── model.joblib             # Mô hình Random Forest đã huấn luyện
 └── model_text.joblib        # Mô hình TF-IDF + Logistic Regression đã huấn luyện
+```
+
+## Hướng dẫn chạy
+
+### Cách 1: Chạy bằng Docker Compose (Khuyên dùng)
+
+```bash
+sudo docker compose up -d --build
+```
+
+Docker sẽ tự khởi động 3 container:
+- **`phishing-db`** (PostgreSQL 16) — tự tạo bảng `scan_logs` và `user_feedbacks`
+- **`phishing-api`** (FastAPI) — `http://localhost:8000/docs`
+- **`phishing-web`** (Streamlit) — `http://localhost:8501`
+
+Các lệnh quản lý thường dùng:
+```bash
+sudo docker ps                    # Kiểm tra container đang chạy
+sudo docker compose logs -f       # Xem log trực tiếp
+sudo docker compose down          # Tắt và gỡ container
+sudo docker compose up -d         # Bật lại (không cần build lại)
+```
+
+Kiểm tra nhanh dữ liệu trong PostgreSQL:
+```bash
+sudo docker exec -it phishing-db psql -U phishing_user -d phishing_db \
+  -c "SELECT id, url, result_label FROM scan_logs ORDER BY id DESC LIMIT 5;"
+```
+
+### Cách 2: Chạy trực tiếp trên máy (Virtual Environment)
+
+Đảm bảo có PostgreSQL đang chạy và thiết lập biến môi trường `DATABASE_URL` (mặc định: `postgresql://phishing_user:phishing_pass@localhost:5432/phishing_db`).
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+- **Chạy giao diện Web:**
+  ```bash
+  streamlit run app.py
+  ```
+- **Chạy REST API (mở thêm terminal khác):**
+  ```bash
+  uvicorn api:app --reload --port 8000
+  ```
+
+---
+
+## Các endpoint API chính
+
+| Method | Endpoint | Mô tả |
+| :--- | :--- | :--- |
+| `GET` | `/health` | Kiểm tra trạng thái hoạt động của API |
+| `POST` | `/predict` | Phân tích URL và lưu kết quả vào `scan_logs` |
+| `GET` | `/history?limit=50` | Lấy danh sách lịch sử các URL đã quét |
+| `POST` | `/feedback` | Gửi phản hồi báo nhầm vào `user_feedbacks` |
+
+Ví dụ gọi `POST /predict`:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"url": "http://paypa1.com/login"}'
+```
+
+---
+
+## Kiểm thử & Huấn luyện lại
+
+- **Chạy unit test:**
+  ```bash
+  pytest
+  ```
+- **Huấn luyện lại mô hình** (yêu cầu có file dữ liệu trong thư mục `data/`):
+  ```bash
+  python train.py
+  ```
