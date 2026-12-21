@@ -1,30 +1,245 @@
+import ipaddress
+import math
 import re
-from urllib.parse import urlparse , parse_qs
+from collections import Counter
+from urllib.parse import parse_qsl, urlsplit
 
-SUSPICIOUS_WORDS = ["login", "verify", "bank", "update", "secure", "account", "signin"]
+import tldextract
+
+# Dùng danh sách hậu tố đi kèm thư viện, không gửi request ra mạng
+_TLD = tldextract.TLDExtract(suffix_list_urls=(), include_psl_private_domains=True)
+
+SHORTENERS = set("""bit.ly bitly.com goo.gl t.co tinyurl.com ow.ly is.gd v.gd buff.ly
+cutt.ly cutt.us rebrand.ly t.ly s.id rb.gy shorturl.at tiny.cc bit.do lnkd.in db.tt
+qr.ae adf.ly j.mp u.to x.co po.st bc.vc q.gs qr.net""".split())
+
+FREE_HOSTS = (
+    "github.io", "firebaseapp.com", "web.app", "weebly.com", "wixsite.com",
+    "blogspot.com", "000webhostapp.com", "netlify.app", "vercel.app",
+    "pages.dev", "workers.dev", "sites.google.com", "forms.gle",
+)
+
+SUSPICIOUS_WORDS = """login verify signin bank account update secure confirm password
+billing support webscr ebayisapi bonus free lucky gift crypto wallet otp xacthuc
+xacminh dangnhap nhanqua trungthuong khuyenmai vayvon""".split()
+
+SUSPICIOUS_TLDS = set(
+    "cc xyz tk top gq ml cf ga ru pw work click zip mov buzz icu vip shop".split()
+)
+
+# Thương hiệu -> tập tên miền chính thức (đồng thời dùng làm Whitelist trong predict.py)
+BRANDS = {
+    "paypal": {"paypal.com"},
+    "apple": {"apple.com"},
+    "google": {"google.com", "google.com.vn"},
+    "facebook": {"facebook.com"},
+    "microsoft": {"microsoft.com"},
+    "vietcombank": {"vietcombank.com.vn"},
+    "vcb": {"vietcombank.com.vn"},
+    "techcombank": {"techcombank.com", "techcombank.com.vn"},
+    "bidv": {"bidv.com.vn"},
+    "agribank": {"agribank.com.vn"},
+    "mbbank": {"mbbank.com.vn"},
+    "acb": {"acb.com.vn"},
+    "vpbank": {"vpbank.com.vn"},
+    "tpbank": {"tpb.vn"},
+    "sacombank": {"sacombank.com.vn"},
+    "vib": {"vib.com.vn"},
+    "hdbank": {"hdbank.com.vn"},
+    "shb": {"shb.com.vn"},
+    "ocb": {"ocb.com.vn"},
+    "momo": {"momo.vn"},
+    "zalopay": {"zalopay.vn"},
+    "vnpay": {"vnpay.vn"},
+    "shopee": {"shopee.vn"},
+    "zalo": {"zalo.me"},
+    "github": {"github.com"},
+    "claude": {"claude.ai"},
+    "chatgpt": {"chatgpt.com"},
+    "openai": {"openai.com"},
+    "youtube": {"youtube.com"},
+}
+
+RISKY_EXT = (
+    ".exe", ".apk", ".scr", ".bat", ".msi", ".js", ".vbs", ".jar", ".zip", ".rar", ".iso"
+)
+
+REDIRECT_KEYS = {
+    "url", "redirect", "redirect_url", "redirect_uri", "next", "return", "goto", "dest"
+}
+
+GAMBLING_WORDS = (
+    "kubet", "nhacai", "cacuoc", "ca-cuoc", "taixiu", "tai-xiu",
+    "nohu", "no-hu", "banca", "ban-ca", "lode", "lo-de", "xoso",
+    "xo-so", "casino", "slot", "poker", "baccarat", "sicbo",
+    "88bet", "789bet", "hi88", "jun88", "new88", "shbet", "fb88",
+    "w88", "m88", "fun88", "188bet", "1xbet", "bet88", "win88",
+    "sunwin", "go88", "hitclub", "b52club", "rikvip",
+)
+
+# Các từ ngắn dễ trùng chuỗi con -> chỉ khớp nguyên từ (token)
+SHORT_GAMBLING_WORDS = {"slot", "lode", "banca", "m88", "w88", "nohu"}
+
+
+def calculate_entropy(text: str) -> float:
+    if not text:
+        return 0.0
+    n = len(text)
+    return -sum(c / n * math.log2(c / n) for c in Counter(text).values())
+
+
+def parse_ip(host: str):
+    """Nhận diện IPv4, IPv6, IP dạng số thập phân hoặc hex."""
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    if re.fullmatch(r"0x[0-9a-f]+|\d{8,10}|(0x[0-9a-f]+\.){3}0x[0-9a-f]+", host):
+        return True
+    return None
+
+
+def edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        cur = [i]
+        for j, y in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
+        prev = cur
+    return prev[-1]
+
+
+def strip_scheme_and_www(url: str) -> str:
+    """Bỏ http://, https:// và www. ở đầu để tránh lệch dữ liệu giữa train và predict."""
+    s = re.sub(r"^[a-z][a-z0-9+.\-]*://", "", url, flags=re.I)
+    s = re.sub(r"^www\.", "", s, flags=re.I)
+    return s.rstrip("/")
+
+
+def is_gambling_url(url: str) -> bool:
+    """Kiểm tra dấu hiệu cờ bạc / cá độ trực tuyến qua tên miền & đường dẫn."""
+    clean = strip_scheme_and_www(str(url).strip()).lower()
+    tokens = set(re.split(r"[\W_]+", clean))
+    for w in GAMBLING_WORDS:
+        if w in SHORT_GAMBLING_WORDS:
+            found = w in tokens
+        elif "-" in w:
+            found = bool(re.search(rf"(?<![a-z]){w}(?![a-z])", clean))
+        else:
+            found = w in clean
+        if found:
+            return True
+    try:
+        host = (urlsplit(url if "://" in url else "http://" + url).hostname or "").lower()
+    except ValueError:
+        return False
+    return bool(
+        re.search(r"(^|[.\-_])(bet|bong|keo|soi|slot|nohu)\d+|\d+(bet|club|win)([.\-_]|$)", host)
+    )
 
 
 def extract_features(url: str) -> dict:
-    parsed_url = urlparse(url)
-    query_params = parse_qs(parsed_url.query)
-    
-    features = {
-        "url_length": len(url),
-        "num_dots": url.count("."),
-        "num_hyphens": url.count("-"),
-        "num_underscores": url.count("_"),
-        "num_slashes": url.count("/"),
-        "num_questionmarks": url.count("?"),
-        "num_ampersands": url.count("&"),
-        "num_equals": url.count("="),
-        "has_suspicious_word": int(any(word in url.lower() for word in SUSPICIOUS_WORDS)),
-        "has_ip_address": int(bool(re.search(r'^\d{1,3}(\.\d{1,3}){3}$', parsed_url.netloc))),
-        "is_shortened_url": int(parsed_url.netloc in ["bit.ly", "tinyurl.com", "is.gd"]),
-        "query_params_count": len(query_params)
-    }
-    
-    return features
+    raw = strip_scheme_and_www(str(url).strip())
+    has_scheme = bool(re.match(r"[a-z][a-z0-9+.\-]*://", raw, re.I))
+    try:
+        p = urlsplit(raw if has_scheme else "http://" + raw)
+        host = (p.hostname or "").rstrip(".")
+    except ValueError:
+        p, host = urlsplit("http://invalid"), ""
 
-if __name__ == "__main__":
-    print("Link sach:", extract_features("https://google.com"))
-    print("Link nghi ngo:", extract_features("http://192.168.1.1/LOGIN?id=1&ref=2"))
+    try:
+        port = p.port
+        bad_port = 0
+    except ValueError:
+        port, bad_port = None, 1
+
+    clean = raw
+    low = clean.lower()
+    raw_low = raw.lower()
+    path, query = p.path.lower(), p.query
+    is_ip = parse_ip(host) is not None
+    ext = _TLD(host)
+    domain = "" if is_ip else ext.domain
+    suffix = "" if is_ip else ext.suffix
+    registered = f"{domain}.{suffix}" if domain and suffix else host
+    subdomain = "" if is_ip else ext.subdomain
+    params = parse_qsl(query, keep_blank_values=True)
+    host_tokens = [t for t in re.split(r"[.\-_]", host) if t]
+    tokens = [t for t in re.split(r"[\W_]+", low) if t]
+    n = len(clean)
+    digits = sum(c.isdigit() for c in clean)
+
+    # Phát hiện giả mạo thương hiệu / typosquatting
+    official = any(registered in d for d in BRANDS.values())
+    brand_in_sub = brand_in_domain = brand_in_path = typosquat = 0
+    sub_tokens = set(re.split(r"[\W_]+", subdomain.lower()))
+    domain_tokens = set(re.split(r"[\W_]+", domain.lower()))
+    path_tokens = set(re.split(r"[\W_]+", path.lower()))
+    deleet = (
+        domain.translate(str.maketrans("01357", "oiest"))
+        .replace("rn", "m")
+        .replace("vv", "w")
+    )
+    for brand, domains in BRANDS.items():
+        if registered in domains:
+            continue
+        if len(brand) <= 3:
+            brand_in_sub |= brand in sub_tokens
+            brand_in_domain |= brand in domain_tokens
+            brand_in_path |= brand in path_tokens
+        else:
+            brand_in_sub |= brand in subdomain
+            brand_in_domain |= brand in domain
+            brand_in_path |= brand in path
+        if not official and len(brand) >= 5 and domain != brand:
+            typosquat |= deleet == brand or edit_distance(domain, brand) == 1
+
+    return {
+        # Độ dài và ký tự
+        "url_length": n,
+        "hostname_length": len(host),
+        "path_length": len(p.path),
+        "query_length": len(query),
+        "num_dots": clean.count("."),
+        "num_hyphens": clean.count("-"),
+        "num_hyphens_host": host.count("-"),
+        "num_underscores": clean.count("_"),
+        "num_slashes": clean.count("/"),
+        "num_questionmarks": clean.count("?"),
+        "num_equals": clean.count("="),
+        "num_ampersands": clean.count("&"),
+        "num_percent": clean.count("%"),
+        "num_digits": digits,
+        "digit_ratio": round(digits / n, 4) if n else 0.0,
+        "special_char_ratio": round(sum(not c.isalnum() for c in clean) / n, 4) if n else 0.0,
+        "url_entropy": round(calculate_entropy(clean), 4),
+        "host_entropy": round(calculate_entropy(host), 4),
+        "longest_token_length": max(map(len, tokens), default=0),
+        "longest_host_token_length": max(map(len, host_tokens), default=0),
+        # Cấu trúc
+        "num_subdomains": len([s for s in subdomain.split(".") if s and s != "www"]),
+        "path_depth": len([s for s in path.split("/") if s]),
+        "query_params_count": len(params),
+        "has_ip_address": int(is_ip),
+        "has_at_symbol": int("@" in p.netloc),
+        "has_port": int(port not in (None, 80, 443) or bad_port),
+        "has_double_slash_in_path": int("//" in path),
+        "has_url_in_query": int(any(re.match(r"(https?:)?//", v, re.I) for _, v in params)),
+        "has_redirect_param": int(any(k.lower() in REDIRECT_KEYS for k, _ in params)),
+        "has_punycode": int("xn--" in host),
+        "has_non_ascii_host": int(not host.isascii()),
+        "has_dangerous_scheme": int(raw_low.startswith(("data:", "javascript:"))),
+        "has_https_token_in_host": int("https" in host or "http" in host),
+        "has_risky_extension": int(path.endswith(RISKY_EXT)),
+        # Danh sách và từ khóa
+        "is_shortened_url": int(registered in SHORTENERS or host in SHORTENERS),
+        "is_free_hosting": int(any(host == h or host.endswith("." + h) for h in FREE_HOSTS)),
+        "has_suspicious_tld": int(suffix.split(".")[-1] in SUSPICIOUS_TLDS),
+        "has_suspicious_word": int(any(w in low for w in SUSPICIOUS_WORDS)),
+        "num_suspicious_words": sum(w in low for w in SUSPICIOUS_WORDS),
+        # Giả mạo thương hiệu
+        "brand_in_subdomain": int(brand_in_sub),
+        "brand_in_domain": int(brand_in_domain),
+        "brand_in_path": int(brand_in_path),
+        "is_typosquatting": int(typosquat),
+    }
