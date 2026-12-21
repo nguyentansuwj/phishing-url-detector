@@ -14,5 +14,5 @@ data/
 # Cấu hình cá nhân của VS Code
 .vscode/
 
-data/
+# Mô hình đã huấn luyện
 *.joblib

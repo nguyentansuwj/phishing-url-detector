@@ -2,7 +2,7 @@ from pathlib import Path
 import pandas as pd
 
 from config import EXTRA_MALICIOUS_PATH
-from features import extract_features
+from features import extract_features, strip_scheme_and_www
 
 
 def load_and_clean_data(
@@ -22,9 +22,20 @@ def load_and_clean_data(
         elif extra_path:
             print(f"CẢNH BÁO: không tìm thấy {extra_path}, bỏ qua.")
 
-    df = df.dropna(subset=["url", "type"]).drop_duplicates(subset=["url"]).copy()
+    df = df.dropna(subset=["url", "type"]).copy()
     # 0 = an toàn (benign), 1 = độc hại (phishing, defacement, malware)
     df["label"] = df["type"].apply(lambda t: 0 if str(t).strip().lower() == "benign" else 1)
+    df["_norm_url"] = df["url"].map(lambda u: strip_scheme_and_www(str(u).strip()).lower())
+    df = df[df["_norm_url"] != ""]
+
+    # Loại bỏ URL xuất hiện với cả 2 nhãn mâu thuẫn giữa các nguồn dữ liệu
+    label_counts = df.groupby("_norm_url")["label"].nunique()
+    conflicting = label_counts[label_counts > 1].index
+    if len(conflicting):
+        print(f"Đã loại {len(conflicting):,} URL có nhãn mâu thuẫn.")
+        df = df[~df["_norm_url"].isin(conflicting)]
+
+    df = df.drop_duplicates(subset=["_norm_url"]).drop(columns=["_norm_url"]).copy()
 
     if sample_size is not None and len(df) > sample_size:
         df = df.sample(n=sample_size, random_state=random_state)

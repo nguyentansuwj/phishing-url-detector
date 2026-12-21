@@ -44,5 +44,70 @@ def test_brand_rule():
 
 
 def test_google_redirect_not_trusted():
-    url = "https://google.com/url?q=evil.xyz"
-    assert not is_trusted_domain(url, extract_features(url))
+    for url in (
+        "https://google.com/url?q=evil.xyz",
+        "https://www.google.com/url?q=evil.xyz",
+        "https://google.com.vn/url?q=evil.xyz",
+        "https://google.com./url?q=evil.xyz",
+        "https://www.google.com/amp/s/evil.xyz",
+        "https://l.facebook.com/l.php?u=evil.xyz",
+        "https://youtube.com/redirect?q=evil.xyz",
+        "https://translate.google.com/translate?u=evil.xyz",
+    ):
+        assert not is_trusted_domain(url, extract_features(url)), f"Lọt whitelist: {url}"
+
+
+def test_whitelist_blocks_parser_confusion_and_port():
+    for url in (
+        "https://evil.com\\@google.com",
+        "https://vietcombank-login.com@google.com",
+        "https://google.com:8443/phish",
+    ):
+        assert not is_trusted_domain(url, extract_features(url)), f"Lọt whitelist: {url}"
+
+
+def test_brand_spoof_across_tlds_and_hyphen_typo():
+    for url in (
+        "https://vietcombank.online/login",
+        "https://vietcombank.net/login",
+        "https://paypal.org/login",
+        "https://paypal.info/verify",
+        "https://momo.co/nhanqua",
+        "https://paypa1-login.com/verify",
+        "https://vi3tcombank-xacthuc.com",
+    ):
+        r = predict_url(url, _SafeModel())
+        assert r["level"] == "danger" and r["fake_brand"], f"Bỏ lọt giả mạo: {url} -> {r}"
+
+
+def test_no_false_brand_spoof_on_benign_hosts():
+    for url in (
+        "https://pineapple.com",
+        "https://myblog.github.io/post",
+        "https://github.com/nguyentansuwj/phishing-url-detector",
+    ):
+        r = predict_url(url, _SafeModel())
+        assert not r["fake_brand"], f"Báo nhầm giả mạo: {url} -> {r}"
+
+
+def test_is_trusted_flag():
+    assert predict_url("https://www.google.com/search?q=python", _SafeModel())["is_trusted"] is True
+    assert predict_url("https://example.com", _SafeModel())["is_trusted"] is False
+
+
+def test_data_loader_dedup_and_conflict(tmp_path):
+    from data_loader import load_and_clean_data
+
+    csv = tmp_path / "sample.csv"
+    csv.write_text(
+        "url,type\n"
+        "google.com,benign\n"
+        "https://www.google.com/,benign\n"
+        "http://conflict.test/a,benign\n"
+        "https://www.conflict.test/a,phishing\n"
+        "http://bad.test/login,phishing\n",
+        encoding="utf-8",
+    )
+    df = load_and_clean_data(csv, extra_benign_path=None, extra_malicious_path=None)
+    assert len(df) == 2
+    assert set(df["label"]) == {0, 1}

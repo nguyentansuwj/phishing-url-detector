@@ -74,7 +74,7 @@ GAMBLING_WORDS = (
     "xo-so", "casino", "slot", "poker", "baccarat", "sicbo",
     "88bet", "789bet", "hi88", "jun88", "new88", "shbet", "fb88",
     "w88", "m88", "fun88", "188bet", "1xbet", "bet88", "win88",
-    "sunwin", "go88", "hitclub", "b52club", "rikvip",
+    "sunwin", "go88", "hitclub", "b52club", "rikvip" "bty", "8xbet",
 )
 
 # Các từ ngắn dễ trùng chuỗi con -> chỉ khớp nguyên từ (token)
@@ -138,11 +138,29 @@ def is_gambling_url(url: str) -> bool:
     )
 
 
+SAFE_TYPOSQUAT_WORDS = {"apply", "ample", "apples", "clause"}
+
+
+def _deleet(text: str, one_as: str = "l") -> str:
+    table = str.maketrans({
+        "0": "o",
+        "1": one_as,
+        "3": "e",
+        "4": "a",
+        "5": "s",
+        "7": "t",
+        "@": "a",
+        "$": "s",
+    })
+    return text.translate(table).replace("rn", "m").replace("vv", "w")
+
+
 def extract_features(url: str) -> dict:
     raw = strip_scheme_and_www(str(url).strip())
-    has_scheme = bool(re.match(r"[a-z][a-z0-9+.\-]*://", raw, re.I))
+    # Giữ khả năng parse nếu URL có scheme lồng (ví dụ http://https://...)
+    parse_target = raw if re.match(r"^[a-z][a-z0-9+.\-]*://", raw, re.I) else "http://" + raw
     try:
-        p = urlsplit(raw if has_scheme else "http://" + raw)
+        p = urlsplit(parse_target)
         host = (p.hostname or "").rstrip(".")
     except ValueError:
         p, host = urlsplit("http://invalid"), ""
@@ -175,24 +193,34 @@ def extract_features(url: str) -> dict:
     sub_tokens = set(re.split(r"[\W_]+", subdomain.lower()))
     domain_tokens = set(re.split(r"[\W_]+", domain.lower()))
     path_tokens = set(re.split(r"[\W_]+", path.lower()))
-    deleet = (
-        domain.translate(str.maketrans("01357", "oiest"))
-        .replace("rn", "m")
-        .replace("vv", "w")
-    )
+    typo_candidates = {
+        t for t in (sub_tokens | domain_tokens | {domain.lower()})
+        if t and len(t) >= 5 and t not in SAFE_TYPOSQUAT_WORDS
+    }
+    deleet_l = {t: _deleet(t, "l") for t in typo_candidates}
+    deleet_i = {t: _deleet(t, "i") for t in typo_candidates}
     for brand, domains in BRANDS.items():
         if registered in domains:
             continue
-        if len(brand) <= 3:
+        # Thương hiệu ngắn (<= 6 ký tự như apple, zalo, momo) dễ trùng chuỗi con -> khớp theo token
+        if len(brand) <= 6:
             brand_in_sub |= brand in sub_tokens
             brand_in_domain |= brand in domain_tokens
             brand_in_path |= brand in path_tokens
         else:
-            brand_in_sub |= brand in subdomain
-            brand_in_domain |= brand in domain
+            brand_in_sub |= brand in subdomain.lower()
+            brand_in_domain |= brand in domain.lower()
             brand_in_path |= brand in path
-        if not official and len(brand) >= 5 and domain != brand:
-            typosquat |= deleet == brand or edit_distance(domain, brand) == 1
+        if not official and len(brand) >= 5:
+            for tok in typo_candidates:
+                if tok == brand:
+                    continue
+                if deleet_l[tok] == brand or deleet_i[tok] == brand:
+                    typosquat = 1
+                    break
+                if (tok in domain_tokens or tok == domain.lower()) and edit_distance(tok, brand) == 1:
+                    typosquat = 1
+                    break
 
     return {
         # Độ dài và ký tự

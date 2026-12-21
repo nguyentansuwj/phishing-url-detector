@@ -30,5 +30,16 @@ def test_ip_address():
 
 
 def test_typosquatting():
-    feats = extract_features("http://paypa1.com/login")
-    assert feats["is_typosquatting"] == 1
+    for url in (
+        "http://paypa1.com/login",
+        "https://paypa1-login.com/verify",
+        "https://vi3tcombank-xacthuc.com",
+        "https://payp4l.com/account",
+    ):
+        assert extract_features(url)["is_typosquatting"] == 1, url
+
+
+def test_brand_feature_no_substring_false_positives():
+    assert extract_features("https://pineapple.com")["brand_in_domain"] == 0
+    assert extract_features("https://zalopay.vn")["brand_in_domain"] == 0
+    assert extract_features("https://apply.example.com")["is_typosquatting"] == 0

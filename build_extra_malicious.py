@@ -1,6 +1,7 @@
 """Thu thập URL lừa đảo mới. Chỉ tải DANH SÁCH, không truy cập link lừa đảo."""
 import hashlib
 import random
+import re
 from collections import Counter
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -26,7 +27,7 @@ OFFICIAL = set().union(*BRANDS.values())
 
 
 def clean(line):
-    u = line.strip().replace("hxxp", "http").replace("[.]", ".")
+    u = re.sub(r"(?i)hxxp", "http", line.strip()).replace("[.]", ".")
     return u if u and not u.startswith("#") and " " not in u and "." in u else None
 
 
@@ -67,7 +68,7 @@ def main():
     vn_set = set(vn)
     for u in candidates:
         key = strip_scheme_and_www(u)
-        host = key.split("/")[0].lower()
+        host = re.split(r"[/?#]", key, maxsplit=1)[0].lower()
         if not key or key in seen or key.lower() in OFFICIAL or per_host[host] >= MAX_PER_HOST:
             continue
         is_other = u not in local and u not in vn_set
