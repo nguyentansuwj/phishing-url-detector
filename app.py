@@ -2,10 +2,12 @@ import html
 import urllib.parse
 
 import joblib
+import pandas as pd
 import streamlit as st
 
-from config import MODEL_PATH, MODEL_TEXT_PATH
-from features import _TLD
+from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
+from db import get_scan_history, init_db, log_scan, save_feedback
+from features import _TLD, parse_ip
 from predict import predict_url
 
 st.set_page_config(
@@ -14,9 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-from features import parse_ip
+# Khởi tạo cơ sở dữ liệu SQLite (tự tạo bảng nếu chưa có)
+init_db()
 
-def is_valid_url(u):
+
+def is_valid_url(u: str) -> bool:
     try:
         host = urllib.parse.urlsplit(u if "://" in u else "http://" + u).hostname or ""
     except ValueError:
@@ -24,6 +28,25 @@ def is_valid_url(u):
     if any(c in u for c in " <>"):
         return False
     return "." in host or parse_ip(host) is not None
+
+
+def get_suspicious_signs(r: dict, f: dict) -> list[str]:
+    signs = []
+    if r.get("fake_brand") or f["is_typosquatting"]:
+        signs.append("Giả mạo thương hiệu / Typosquat")
+    if f["has_ip_address"]:
+        signs.append("Dùng địa chỉ IP")
+    if f["is_shortened_url"]:
+        signs.append("Link rút gọn")
+    if f["has_suspicious_tld"]:
+        signs.append("Đuôi miền rủi ro")
+    if f["has_suspicious_word"]:
+        signs.append(f"Từ khóa nhạy cảm ({f['num_suspicious_words']})")
+    if f["is_free_hosting"]:
+        signs.append("Hosting miễn phí")
+    if r.get("is_gambling"):
+        signs.append("Dấu hiệu cờ bạc")
+    return signs
 
 
 # Custom CSS phong cách Dark Security Dashboard (kiểu ChongLuaDao)
@@ -123,12 +146,21 @@ st.markdown(
 
 @st.cache_resource
 def load_model():
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"Không tìm thấy mô hình tại {MODEL_PATH}. "
+            "Hãy chạy `python3 train.py` trước khi mở giao diện web."
+        )
     rf = joblib.load(MODEL_PATH)
     text_m = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
     return rf, text_m
 
 
-model, text_model = load_model()
+try:
+    model, text_model = load_model()
+except FileNotFoundError as exc:
+    st.error(str(exc))
+    st.stop()
 
 # --- HEADER & SEARCH BAR ---
 st.markdown('<div class="hero-title">🛡️ Kiểm tra lừa đảo & URL độc hại</div>', unsafe_allow_html=True)
@@ -137,56 +169,79 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-
 _, search_col, _ = st.columns([1, 2.6, 1])
 with search_col:
-    c_input, c_btn = st.columns([4, 1.1])
-    with c_input:
-        user_url = st.text_input(
-    "URL",
-    max_chars=2000,
-    label_visibility="collapsed",
-    placeholder="Nhập đường link cần kiểm tra "
-)
-
-    with c_btn:
-        submitted = st.button("🔍 Kiểm tra", type="primary", use_container_width=True)
+    with st.form("check_url_form"):
+        c_input, c_btn = st.columns([4, 1.1])
+        with c_input:
+            user_url = st.text_input(
+                "URL",
+                max_chars=2000,
+                label_visibility="collapsed",
+                placeholder="Nhập đường link cần kiểm tra",
+            )
+        with c_btn:
+            submitted = st.form_submit_button("🔍 Kiểm tra", type="primary", use_container_width=True)
 
 st.write("")
 
-# --- RESULTS ---
 if submitted:
     if not user_url.strip():
         st.warning("Vui lòng nhập một đường link (URL) để kiểm tra.")
-
     elif not is_valid_url(user_url.strip()):
         st.warning("Đường link không hợp lệ, vui lòng kiểm tra lại.")
     else:
         r = predict_url(user_url, model, text_model)
+        signs = get_suspicious_signs(r, r["features"])
+        scan_id = log_scan(
+            url=r["url"],
+            result_label=r["label"],
+            level=r["level"],
+            risk_score=r["confidence_malicious"],
+            suspicious_signs=signs,
+        )
+        st.session_state["last_scan"] = {"id": scan_id, "result": r}
+
+# --- TABS: PHÂN TÍCH & LỊCH SỬ ---
+tab_scan, tab_history = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét"])
+
+with tab_scan:
+    if "last_scan" not in st.session_state:
+        st.info("Nhập một đường link ở trên và nhấn **Kiểm tra** để xem phân tích chi tiết.")
+    else:
+        scan_id = st.session_state["last_scan"]["id"]
+        r = st.session_state["last_scan"]["result"]
         f = r["features"]
-        ext = _TLD(r["url"])
-        registered = f"{ext.domain}.{ext.suffix}" if ext.domain and ext.suffix else (ext.domain or "Không xác định")
+        try:
+            parsed_host = (
+                urllib.parse.urlsplit(r["url"] if "://" in r["url"] else "http://" + r["url"]).hostname or ""
+            ).rstrip(".")
+        except ValueError:
+            parsed_host = ""
+        ext = _TLD(parsed_host)
+        registered = f"{ext.domain}.{ext.suffix}" if ext.domain and ext.suffix else (parsed_host or "Không xác định")
         safe_url = html.escape(r["url"])
         safe_registered = html.escape(registered)
         safe_subdomain = html.escape(ext.subdomain or "—")
         safe_suffix = html.escape(f".{ext.suffix}" if ext.suffix else "—")
+        safe_label = html.escape(r["label"])
 
         if r["level"] == "safe":
-            banner_cls, banner_text = "verdict-safe", "Có thể an toàn"
-        elif r.get("is_gambling") and r["level"] == "warning":
-            banner_cls, banner_text = "verdict-warning", "Nghi ngờ / Cờ bạc trực tuyến"
+            banner_cls = "verdict-safe"
         elif r["level"] == "warning":
-            banner_cls, banner_text = "verdict-warning", "Nghi ngờ / Thận trọng"
+            banner_cls = "verdict-warning"
         else:
-            banner_cls, banner_text = "verdict-danger", "Cảnh báo độc hại"
+            banner_cls = "verdict-danger"
 
         col1, col2, col3 = st.columns([1.25, 1.15, 1.1])
 
         # CỘT 1: Kết luận & Kiểm tra nhanh
         with col1:
+            brand_flagged = bool(r.get("fake_brand") or f["is_typosquatting"])
+            is_trusted = bool(r.get("is_trusted"))
             checks = [
-                ("Danh sách tin cậy (Whitelist)", "An toàn" if "xác thực" in r["label"] else "Không có", "badge-ok" if "xác thực" in r["label"] else "badge-warn"),
-                ("Giả mạo thương hiệu (Typosquat)", "Phát hiện" if f["is_typosquatting"] else "Không thấy", "badge-bad" if f["is_typosquatting"] else "badge-ok"),
+                ("Danh sách tin cậy (Whitelist)", "An toàn" if is_trusted else "Không có", "badge-ok" if is_trusted else "badge-warn"),
+                ("Giả mạo thương hiệu / Typosquat", "Phát hiện" if brand_flagged else "Không thấy", "badge-bad" if brand_flagged else "badge-ok"),
                 ("Dùng địa chỉ IP trực tiếp", "Phát hiện" if f["has_ip_address"] else "Không thấy", "badge-bad" if f["has_ip_address"] else "badge-ok"),
                 ("Link rút gọn (bit.ly, ...)", "Có" if f["is_shortened_url"] else "Không thấy", "badge-warn" if f["is_shortened_url"] else "badge-ok"),
                 ("Đuôi miền rủi ro (.cc, .xyz...)", "Có" if f["has_suspicious_tld"] else "Không thấy", "badge-warn" if f["has_suspicious_tld"] else "badge-ok"),
@@ -202,7 +257,7 @@ if submitted:
                 f"""
                 <div class="card">
                     <div class="card-title">📊 Kết quả phân tích</div>
-                    <div class="verdict-banner {banner_cls}">{banner_text}</div>
+                    <div class="verdict-banner {banner_cls}">{safe_label}</div>
                     <div style="font-size:0.85rem;color:#9ba3ab;margin-bottom:8px;">Kiểm tra dấu hiệu cấu trúc</div>
                     {rows_html}
                 </div>
@@ -213,6 +268,12 @@ if submitted:
         # CỘT 2: Phân tích AI & Xác suất
         with col2:
             model_title = "🤖 Phân tích AI (RF + N-gram)" if text_model is not None else "🤖 Phân tích AI (Random Forest)"
+            mal_pct = max(0.0, min(100.0, float(r["confidence_malicious"])))
+            bar_color = (
+                "#dc2626"
+                if mal_pct >= DANGER_THRESHOLD * 100
+                else ("#d97706" if mal_pct >= WARNING_THRESHOLD * 100 else "#22c55e")
+            )
             st.markdown(
                 f"""
                 <div class="card">
@@ -229,11 +290,13 @@ if submitted:
                         <span class="info-label">Rủi ro Độc hại</span>
                         <span class="badge-bad" style="font-size:1.1rem;">{r['confidence_malicious']}%</span>
                     </div>
+                    <div style="background:#14181b;border-radius:999px;height:10px;margin-top:14px;overflow:hidden;">
+                        <div style="width:{mal_pct:.1f}%;background:{bar_color};height:100%;border-radius:999px;"></div>
+                    </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            st.progress(r["confidence_malicious"] / 100)
 
         # CỘT 3: Thông tin bổ sung
         with col3:
@@ -261,6 +324,25 @@ if submitted:
                 unsafe_allow_html=True,
             )
 
+        # --- FORM PHẢN HỒI BÁO NHẦM (Yêu cầu 4) ---
+        with st.expander("🚩 Kết quả chưa chính xác? Báo cáo phân loại nhầm"):
+            with st.form("feedback_form", clear_on_submit=True):
+                expected = st.selectbox(
+                    "Theo bạn, URL này thực chất là:",
+                    ["An toàn", "Lừa đảo / Độc hại", "Nghi ngờ / Cờ bạc"],
+                )
+                note = st.text_input("Ghi chú thêm (không bắt buộc)", max_chars=300)
+                send_fb = st.form_submit_button("Gửi phản hồi")
+                if send_fb:
+                    save_feedback(
+                        url=r["url"],
+                        predicted_label=r["label"],
+                        user_expected_label=expected,
+                        note=note,
+                        scan_log_id=scan_id,
+                    )
+                    st.success("Đã ghi nhận phản hồi của bạn vào hệ thống!")
+
         # --- KHU VỰC KIỂM TRA THÊM ---
         st.markdown("#### 🔎 Kiểm tra thêm trên bên thứ ba")
         encoded = urllib.parse.quote(r["url"], safe="")
@@ -268,21 +350,36 @@ if submitted:
         e1, e2, e3 = st.columns(3)
         with e1:
             st.markdown(
-                f'<a class="ext-link-btn" href="https://www.virustotal.com/gui/search/{encoded}" target="_blank">VirusTotal ↗</a>',
+                f'<a class="ext-link-btn" href="https://www.virustotal.com/gui/search/{encoded}" target="_blank" rel="noopener noreferrer">VirusTotal ↗</a>',
                 unsafe_allow_html=True,
             )
         with e2:
             st.markdown(
-                f'<a class="ext-link-btn" href="https://urlscan.io/search/#{encoded}" target="_blank">urlscan.io ↗</a>',
+                f'<a class="ext-link-btn" href="https://urlscan.io/search/#{encoded}" target="_blank" rel="noopener noreferrer">urlscan.io ↗</a>',
                 unsafe_allow_html=True,
             )
         with e3:
             st.markdown(
-                f'<a class="ext-link-btn" href="https://www.scamadviser.com/check-website/{host_for_scam}" target="_blank">ScamAdviser ↗</a>',
+                f'<a class="ext-link-btn" href="https://www.scamadviser.com/check-website/{host_for_scam}" target="_blank" rel="noopener noreferrer">ScamAdviser ↗</a>',
                 unsafe_allow_html=True,
             )
 
-st.write("")
-st.caption(
-    "Lưu ý: Công cụ này sử dụng mô hình học máy tĩnh (offline), không thay thế hoàn toàn các hệ thống tra cứu WHOIS/Threat Intelligence thời gian thực."
-)
+with tab_history:
+    st.subheader("Lịch sử URL đã quét (chỉ hiển thị dạng văn bản)")
+    history = get_scan_history(limit=50)
+    if not history:
+        st.info("Chưa có lượt quét nào được lưu.")
+    else:
+        df_hist = pd.DataFrame(history)[
+            ["scanned_at", "url", "result_label", "risk_score", "suspicious_signs"]
+        ].rename(
+            columns={
+                "scanned_at": "Thời gian quét",
+                "url": "URL (text thuần)",
+                "result_label": "Kết quả phân loại",
+                "risk_score": "Rủi ro (%)",
+                "suspicious_signs": "Dấu hiệu đáng ngờ",
+            }
+        )
+        df_hist["Rủi ro (%)"] = df_hist["Rủi ro (%)"].map(lambda x: f"{x:.2f}%")
+        st.table(df_hist)
