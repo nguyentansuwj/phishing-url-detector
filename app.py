@@ -1,4 +1,6 @@
+import hmac
 import html
+import os
 import urllib.parse
 
 import joblib
@@ -6,7 +8,19 @@ import pandas as pd
 import streamlit as st
 
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from db import get_scan_history, init_db, log_scan, save_feedback
+from db import (
+    add_domain_rule,
+    clear_scan_history,
+    delete_domain_rule,
+    delete_feedback,
+    get_domain_rules,
+    get_feedbacks,
+    get_scan_history,
+    get_scan_stats,
+    init_db,
+    log_scan,
+    save_feedback,
+)
 from features import _TLD, parse_ip
 from predict import predict_url
 
@@ -16,6 +30,7 @@ st.set_page_config(
     layout="wide",
 )
 
+
 def defang_url(url: str) -> str:
     return (
         str(url)
@@ -23,7 +38,6 @@ def defang_url(url: str) -> str:
         .replace("http://", "hxxp://")
         .replace(".", "[.]")
     )
-
 
 
 init_db()
@@ -165,7 +179,6 @@ def load_model():
     return rf, text_m
 
 
-
 try:
     model, text_model = load_model()
 except FileNotFoundError as exc:
@@ -201,7 +214,16 @@ if submitted:
     elif not is_valid_url(user_url.strip()):
         st.warning("Đường link không hợp lệ, vui lòng kiểm tra lại.")
     else:
-        r = predict_url(user_url, model, text_model)
+        rules = get_domain_rules()
+        custom_wl = {x["domain"] for x in rules if x["rule_type"] == "whitelist"}
+        custom_bl = {x["domain"] for x in rules if x["rule_type"] == "blacklist"}
+        r = predict_url(
+            user_url,
+            model,
+            text_model,
+            custom_whitelist=custom_wl,
+            custom_blacklist=custom_bl,
+        )
         signs = get_suspicious_signs(r, r["features"])
         scan_id = log_scan(
             url=r["url"],
@@ -212,8 +234,8 @@ if submitted:
         )
         st.session_state["last_scan"] = {"id": scan_id, "result": r}
 
-# --- TABS: PHÂN TÍCH & LỊCH SỬ ---
-tab_scan, tab_history = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét"])
+# --- TABS: PHÂN TÍCH, LỊCH SỬ & QUẢN TRỊ ---
+tab_scan, tab_history, tab_admin = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét", "🔒 Quản trị (Admin)"])
 
 with tab_scan:
     if "last_scan" not in st.session_state:
@@ -340,7 +362,7 @@ with tab_scan:
                 unsafe_allow_html=True,
             )
 
-        # --- FORM PHẢN HỒI BÁO NHẦM (Yêu cầu 4) ---
+        # --- FORM PHẢN HỒI BÁO NHẦM ---
         with st.expander("🚩 Kết quả chưa chính xác? Báo cáo phân loại nhầm"):
             with st.form("feedback_form", clear_on_submit=True):
                 expected = st.selectbox(
@@ -400,3 +422,105 @@ with tab_history:
         df_hist["Rủi ro (%)"] = df_hist["Rủi ro (%)"].map(lambda x: f"{x:.2f}%")
         df_hist["URL (text thuần)"] = df_hist["URL (text thuần)"].apply(defang_url)
         st.table(df_hist)
+
+with tab_admin:
+    st.subheader("🔒 Bảng điều khiển Quản trị viên")
+    admin_password = os.getenv("ADMIN_PASSWORD", "")
+
+    if not admin_password:
+        st.info("Chưa cấu hình biến môi trường `ADMIN_PASSWORD` trên server.")
+    else:
+        pwd = st.text_input("Nhập mật khẩu Admin", type="password", key="admin_pwd")
+        if pwd and hmac.compare_digest(pwd, admin_password):
+            st.success("Đã xác thực quyền Admin.")
+
+            # --- PHẦN 4: THỐNG KÊ HỆ THỐNG ---
+            st.markdown("### 📊 1. Thống kê hệ thống")
+            stats = get_scan_stats()
+            total = int(stats.get("total") or 0)
+            safe_c = int(stats.get("safe_count") or 0)
+            warn_c = int(stats.get("warning_count") or 0)
+            danger_c = int(stats.get("danger_count") or 0)
+
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Tổng lượt quét", total)
+            m2.metric("An toàn", f"{safe_c} ({(safe_c / total * 100) if total else 0:.1f}%)")
+            m3.metric("Nghi ngờ", f"{warn_c} ({(warn_c / total * 100) if total else 0:.1f}%)")
+            m4.metric("Độc hại", f"{danger_c} ({(danger_c / total * 100) if total else 0:.1f}%)")
+
+            st.divider()
+
+            # --- PHẦN 1: QUẢN LÝ LỊCH SỬ QUÉT ---
+            st.markdown("### 🧹 2. Quản lý lịch sử quét")
+            all_hist = get_scan_history(limit=1000)
+            c_exp, c_del = st.columns(2)
+            with c_exp:
+                if all_hist:
+                    csv_hist = pd.DataFrame(all_hist).to_csv(index=False).encode("utf-8-sig")
+                    st.download_button(
+                        "📥 Xuất lịch sử quét (CSV)",
+                        data=csv_hist,
+                        file_name="scan_history.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+            with c_del:
+                if st.button("🗑️ Xóa toàn bộ lịch sử quét", type="primary", use_container_width=True):
+                    clear_scan_history()
+                    st.success("Đã xóa toàn bộ lịch sử quét.")
+                    st.rerun()
+
+            st.divider()
+
+            # --- PHẦN 2: DUYỆT FEEDBACK BÁO NHẦM ---
+            st.markdown("### 🚩 3. Phản hồi báo nhầm từ người dùng")
+            fbs = get_feedbacks(limit=200)
+            if not fbs:
+                st.info("Chưa có phản hồi nào.")
+            else:
+                df_fb = pd.DataFrame(fbs)
+                df_fb["url"] = df_fb["url"].apply(defang_url)
+                st.table(df_fb)
+                csv_fb = pd.DataFrame(fbs).to_csv(index=False).encode("utf-8-sig")
+                st.download_button(
+                    "📥 Xuất Feedback (CSV để train lại model)",
+                    data=csv_fb,
+                    file_name="user_feedbacks.csv",
+                    mime="text/csv",
+                )
+                fb_id_del = st.number_input("Nhập ID feedback cần xóa", min_value=1, step=1, key="fb_del_id")
+                if st.button("Xóa feedback này"):
+                    delete_feedback(int(fb_id_del))
+                    st.success(f"Đã xóa feedback #{int(fb_id_del)}.")
+                    st.rerun()
+
+            st.divider()
+
+            # --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
+            st.markdown("### 🛡️ 4. Quản lý Whitelist / Blacklist động")
+            with st.form("add_rule_form", clear_on_submit=True):
+                rc1, rc2, rc3 = st.columns([2, 1.2, 2])
+                with rc1:
+                    rule_dom = st.text_input("Tên miền (vd: vtc.vn, cubet.com)")
+                with rc2:
+                    rule_type = st.selectbox("Loại", ["whitelist", "blacklist"])
+                with rc3:
+                    rule_note = st.text_input("Ghi chú (không bắt buộc)")
+                if st.form_submit_button("➕ Thêm / Cập nhật Rule"):
+                    if rule_dom.strip():
+                        add_domain_rule(rule_dom, rule_type, rule_note)
+                        st.success(f"Đã thêm {rule_dom.strip()} vào {rule_type}.")
+                        st.rerun()
+
+            rules_list = get_domain_rules()
+            if not rules_list:
+                st.info("Chưa có rule động nào.")
+            else:
+                st.table(pd.DataFrame(rules_list))
+                rule_id_del = st.number_input("Nhập ID rule cần xóa", min_value=1, step=1, key="rule_del_id")
+                if st.button("Xóa rule này"):
+                    delete_domain_rule(int(rule_id_del))
+                    st.success(f"Đã xóa rule #{int(rule_id_del)}.")
+                    st.rerun()
+        elif pwd:
+            st.error("Sai mật khẩu Admin.")

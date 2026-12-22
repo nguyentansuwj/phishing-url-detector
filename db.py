@@ -53,6 +53,17 @@ def init_db() -> None:
                 );
                 """
             )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS domain_rules (
+                    id SERIAL PRIMARY KEY,
+                    domain TEXT NOT NULL UNIQUE,
+                    rule_type TEXT NOT NULL CHECK (rule_type IN ('whitelist', 'blacklist')),
+                    note TEXT DEFAULT '',
+                    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                );
+                """
+            )
 
 
 def log_scan(
@@ -124,3 +135,102 @@ def save_feedback(
             )
             row = cur.fetchone()
             return int(row["id"])
+
+
+# --- PHẦN 1: QUẢN LÝ LỊCH SỬ ---
+def clear_scan_history() -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM scan_logs;")
+
+
+# --- PHẦN 2: QUẢN LÝ FEEDBACK ---
+def get_feedbacks(limit: int = 100) -> list[dict]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, url, predicted_label, user_expected_label, note, created_at
+                FROM user_feedbacks
+                ORDER BY id DESC
+                LIMIT %s;
+                """,
+                (int(limit),),
+            )
+            rows = cur.fetchall()
+    results = []
+    for row in rows:
+        item = dict(row)
+        if item.get("created_at"):
+            item["created_at"] = item["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+        results.append(item)
+    return results
+
+
+def delete_feedback(feedback_id: int) -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM user_feedbacks WHERE id = %s;", (int(feedback_id),))
+
+
+# --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
+def add_domain_rule(domain: str, rule_type: str, note: str = "") -> None:
+    clean_domain = domain.strip().lower().removeprefix("www.")
+    if not clean_domain:
+        return
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO domain_rules (domain, rule_type, note)
+                VALUES (%s, %s, %s)
+                ON CONFLICT (domain) DO UPDATE
+                SET rule_type = EXCLUDED.rule_type,
+                    note = EXCLUDED.note;
+                """,
+                (clean_domain, rule_type, note.strip()),
+            )
+
+
+def get_domain_rules() -> list[dict]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, domain, rule_type, note, created_at
+                FROM domain_rules
+                ORDER BY id DESC;
+                """
+            )
+            rows = cur.fetchall()
+    results = []
+    for row in rows:
+        item = dict(row)
+        if item.get("created_at"):
+            item["created_at"] = item["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+        results.append(item)
+    return results
+
+
+def delete_domain_rule(rule_id: int) -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM domain_rules WHERE id = %s;", (int(rule_id),))
+
+
+# --- PHẦN 4: THỐNG KÊ HỆ THỐNG ---
+def get_scan_stats() -> dict:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE level = 'safe') AS safe_count,
+                    COUNT(*) FILTER (WHERE level = 'warning') AS warning_count,
+                    COUNT(*) FILTER (WHERE level = 'danger') AS danger_count
+                FROM scan_logs;
+                """
+            )
+            summary = dict(cur.fetchone() or {})
+    return summary

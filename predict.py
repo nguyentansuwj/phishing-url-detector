@@ -43,36 +43,60 @@ def is_trusted_domain(url: str, feats: dict) -> bool:
     return registered in TRUSTED_DOMAINS
 
 
-def predict_url(url: str, model, text_model=None) -> dict:
+def predict_url(
+    url: str,
+    model,
+    text_model=None,
+    custom_whitelist: set[str] | None = None,
+    custom_blacklist: set[str] | None = None,
+) -> dict:
     clean_url = url.strip()
     feats = extract_features(clean_url)
     gambling = is_gambling_url(clean_url)
 
-    # Lớp 1: Whitelist các tên miền đã xác thực
-    if is_trusted_domain(clean_url, feats):
+    try:
+        host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower()
+    except ValueError:
+        host = ""
+    ext = _TLD(host)
+    registered = f"{ext.domain}.{ext.suffix}".lower() if ext.domain and ext.suffix else host
+
+    # Lớp 0: Blacklist động từ Admin
+    if custom_blacklist and (host in custom_blacklist or registered in custom_blacklist):
+        return {
+            "url": clean_url,
+            "level": "danger",
+            "label": "Độc hại / Bị chặn (Blacklist Admin)",
+            "confidence_safe": 0.0,
+            "confidence_malicious": 100.0,
+            "is_trusted": False,
+            "is_gambling": gambling,
+            "fake_brand": False,
+            "features": feats,
+        }
+
+    # Lớp 1: Whitelist động từ Admin hoặc các tên miền đã xác thực
+    if (custom_whitelist and (host in custom_whitelist or registered in custom_whitelist)) or is_trusted_domain(clean_url, feats):
         return {
             "url": clean_url,
             "level": "safe",
             "label": "An toàn (Tên miền đã xác thực)",
             "confidence_safe": 100.0,
             "confidence_malicious": 0.0,
+            "is_trusted": True,
             "is_gambling": False,
             "fake_brand": False,
             "features": feats,
         }
 
     # Kiểm tra giả mạo thương hiệu theo token (tránh pineappleshop chứa apple)
-    try:
-        host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower()
-    except ValueError:
-        host = ""
     host_tokens = set(re.split(r"[.\-_]", host))
-    same_name = _TLD(host).domain in BRANDS and not feats["has_suspicious_tld"]
+    same_name = ext.domain in BRANDS and not feats["has_suspicious_tld"]
     fake_brand = feats["is_typosquatting"] or (
         not same_name and bool(host_tokens & BRANDS.keys())
     )
 
-        # Lớp 2: Dự đoán bằng RF, N-gram hoặc trung bình cả hai
+    # Lớp 2: Dự đoán bằng RF, N-gram hoặc trung bình cả hai
     p_rf = None
     if model is not None:
         X_new = pd.DataFrame([feats])
@@ -91,7 +115,6 @@ def predict_url(url: str, model, text_model=None) -> dict:
         p_mal = round(p_rf * 100, 2)
     else:
         raise ValueError("Cần ít nhất một mô hình (model hoặc text_model) để dự đoán.")
-
 
     p_safe = round(100.0 - p_mal, 2)
 
@@ -112,6 +135,7 @@ def predict_url(url: str, model, text_model=None) -> dict:
         "label": label,
         "confidence_safe": p_safe,
         "confidence_malicious": p_mal,
+        "is_trusted": False,
         "is_gambling": gambling,
         "fake_brand": bool(fake_brand),
         "features": feats,
@@ -119,7 +143,7 @@ def predict_url(url: str, model, text_model=None) -> dict:
 
 
 if __name__ == "__main__":
-    model = joblib.load(MODEL_PATH)
+    model = joblib.load(MODEL_PATH) if MODEL_PATH.exists() else None
     text_model = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
     print("=== PHISHING URL DETECTOR (nhập 'exit' để thoát) ===")
     while True:
