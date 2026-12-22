@@ -398,5 +398,5 @@ with tab_history:
             }
         )
         df_hist["Rủi ro (%)"] = df_hist["Rủi ro (%)"].map(lambda x: f"{x:.2f}%")
-        history_df["URL (text thuần)"] = history_df["URL (text thuần)"].apply(defang_url)
+        df_hist["URL (text thuần)"] = df_hist["URL (text thuần)"].apply(defang_url)
         st.table(df_hist)
