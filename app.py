@@ -5,11 +5,9 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-import ratelimit
 from admin_view import render_admin_dashboard
-from client_ip import client_ip
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from db import get_rule_sets, init_db, log_scan, save_feedback
+from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
 from features import _TLD, parse_ip
 from predict import get_suspicious_signs, predict_url
 
@@ -115,8 +113,6 @@ if submitted:
         st.warning("Vui lòng nhập một đường link (URL) để kiểm tra.")
     elif not is_valid_url(user_url.strip()):
         st.warning("Đường link không hợp lệ, vui lòng kiểm tra lại.")
-    elif not ratelimit.allow(f"web:{client_ip()}", 30, 60):
-        st.warning("Bạn kiểm tra quá nhanh, thử lại sau 1 phút.")
     else:
         custom_wl, custom_bl = get_rule_sets()
         r = predict_url(
@@ -138,9 +134,12 @@ if submitted:
 
 show_admin = st.query_params.get("admin") == "1"
 if show_admin:
-    tab_scan, tab_admin = st.tabs(["🔍 Phân tích URL", "🔒 Quản trị (Admin)"])
+    tab_scan, tab_history, tab_admin = st.tabs(
+        ["🔍 Phân tích URL", "📜 Lịch sử quét", "🔒 Quản trị (Admin)"]
+    )
 else:
-    tab_scan, tab_admin = st.container(), None
+    tab_scan, tab_history = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét"])
+    tab_admin = None
 
 with tab_scan:
     if "last_scan" not in st.session_state:
@@ -170,7 +169,7 @@ with tab_scan:
             brand_flagged = bool(r.get("fake_brand") or f["is_typosquatting"])
             is_trusted = bool(r.get("is_trusted"))
             checks = [
-                ("Danh sách tin cậy (Whitelist)", "Có" if is_trusted else "Không có", "badge-ok" if is_trusted else "badge-warn"),
+                ("Danh sách tin cậy (Whitelist)", "An toàn" if is_trusted else "Không có", "badge-ok" if is_trusted else "badge-warn"),
                 ("Giả mạo thương hiệu / Typosquat", "Phát hiện" if brand_flagged else "Không thấy", "badge-bad" if brand_flagged else "badge-ok"),
                 ("Dùng địa chỉ IP trực tiếp", "Phát hiện" if f["has_ip_address"] else "Không thấy", "badge-bad" if f["has_ip_address"] else "badge-ok"),
                 ("Link rút gọn (bit.ly, ...)", "Có" if f["is_shortened_url"] else "Không thấy", "badge-warn" if f["is_shortened_url"] else "badge-ok"),
@@ -217,7 +216,7 @@ with tab_scan:
                         {safe_url}
                     </div>
                     <div class="check-row">
-                        <span class="info-label">Điểm an toàn theo mô hình</span>
+                        <span class="info-label">Độ tin cậy An toàn</span>
                         <span class="badge-ok" style="font-size:1.1rem;">{r['confidence_safe']}%</span>
                     </div>
                     <div class="check-row">
@@ -264,10 +263,7 @@ with tab_scan:
                     ["An toàn", "Lừa đảo / Độc hại", "Nghi ngờ / Cờ bạc"],
                 )
                 note = st.text_input("Ghi chú thêm (không bắt buộc)", max_chars=300)
-                sent = st.form_submit_button("Gửi phản hồi")
-                if sent and not ratelimit.allow(f"webfb:{client_ip()}", 5, 60):
-                    st.warning("Gửi quá nhanh, thử lại sau 1 phút.")
-                elif sent:
+                if st.form_submit_button("Gửi phản hồi"):
                     save_feedback(
                         url=r["url"],
                         predicted_label=r["label"],
@@ -296,6 +292,27 @@ with tab_scan:
                 f'<a class="ext-link-btn" href="https://www.scamadviser.com/check-website/{host_for_scam}" target="_blank" rel="noopener noreferrer">ScamAdviser ↗</a>',
                 unsafe_allow_html=True,
             )
+
+with tab_history:
+    st.subheader("Lịch sử URL đã quét (chỉ hiển thị dạng văn bản)")
+    history = get_scan_history(limit=50)
+    if not history:
+        st.info("Chưa có lượt quét nào được lưu.")
+    else:
+        df_hist = pd.DataFrame(history)[
+            ["scanned_at", "url", "result_label", "risk_score", "suspicious_signs"]
+        ].rename(
+            columns={
+                "scanned_at": "Thời gian quét",
+                "url": "URL (text thuần)",
+                "result_label": "Kết quả phân loại",
+                "risk_score": "Rủi ro (%)",
+                "suspicious_signs": "Dấu hiệu đáng ngờ",
+            }
+        )
+        df_hist["Rủi ro (%)"] = df_hist["Rủi ro (%)"].map(lambda x: f"{x:.2f}%")
+        df_hist["URL (text thuần)"] = df_hist["URL (text thuần)"].apply(defang_url)
+        st.table(df_hist)
 
 if tab_admin is not None:
     with tab_admin:
