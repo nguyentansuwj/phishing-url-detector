@@ -216,6 +216,22 @@ def delete_domain_rule(rule_id: int) -> None:
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM domain_rules WHERE id = %s;", (int(rule_id),))
+def update_domain_rule(rule_id: int, domain: str, rule_type: str, note: str = "") -> None:
+    clean_domain = domain.strip().lower().removeprefix("www.")
+    if not clean_domain:
+        return
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE domain_rules
+                SET domain = %s,
+                    rule_type = %s,
+                    note = %s
+                WHERE id = %s;
+                """,
+                (clean_domain, rule_type, note.strip(), int(rule_id)),
+            )
 
 
 # --- PHẦN 4: THỐNG KÊ HỆ THỐNG ---

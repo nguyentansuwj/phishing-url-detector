@@ -20,6 +20,7 @@ from db import (
     init_db,
     log_scan,
     save_feedback,
+    update_domain_rule,
 )
 from features import _TLD, parse_ip
 from predict import predict_url
@@ -234,8 +235,16 @@ if submitted:
         )
         st.session_state["last_scan"] = {"id": scan_id, "result": r}
 
-# --- TABS: PHÂN TÍCH, LỊCH SỬ & QUẢN TRỊ ---
-tab_scan, tab_history, tab_admin = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét", "🔒 Quản trị (Admin)"])
+# Chỉ hiện tab Admin khi truy cập kèm ?admin=1 (có thể đổi tên key nếu muốn)
+show_admin = st.query_params.get("admin") == "1"
+
+if show_admin:
+    tab_scan, tab_history, tab_admin = st.tabs(
+        ["🔍 Phân tích URL", "📜 Lịch sử quét", "🔒 Quản trị (Admin)"]
+    )
+else:
+    tab_scan, tab_history = st.tabs(["🔍 Phân tích URL", "📜 Lịch sử quét"])
+    tab_admin = None
 
 with tab_scan:
     if "last_scan" not in st.session_state:
@@ -450,7 +459,7 @@ with tab_admin:
 
             st.divider()
 
-            # --- PHẦN 1: QUẢN LÝ LỊCH SỬ QUÉT ---
+                        # --- PHẦN 1: QUẢN LÝ LỊCH SỬ QUÉT ---
             st.markdown("### 🧹 2. Quản lý lịch sử quét")
             all_hist = get_scan_history(limit=1000)
             c_exp, c_del = st.columns(2)
@@ -465,10 +474,19 @@ with tab_admin:
                         use_container_width=True,
                     )
             with c_del:
-                if st.button("🗑️ Xóa toàn bộ lịch sử quét", type="primary", use_container_width=True):
+                confirm_clear = st.checkbox(
+                    "Tôi chắc chắn muốn xóa toàn bộ lịch sử",
+                    key="confirm_clear_history",
+                )
+                if st.button(
+                    "🗑️ Xóa toàn bộ lịch sử quét",
+                    disabled=not confirm_clear,
+                    use_container_width=True,
+                ):
                     clear_scan_history()
                     st.success("Đã xóa toàn bộ lịch sử quét.")
                     st.rerun()
+
 
             st.divider()
 
@@ -496,21 +514,70 @@ with tab_admin:
 
             st.divider()
 
-            # --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
+                        # --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
             st.markdown("### 🛡️ 4. Quản lý Whitelist / Blacklist động")
+
+            # Thêm mới
             with st.form("add_rule_form", clear_on_submit=True):
                 rc1, rc2, rc3 = st.columns([2, 1.2, 2])
                 with rc1:
-                    rule_dom = st.text_input("Tên miền (vd: vtc.vn, cubet.com)")
+                    rule_dom = st.text_input("Tên miền mới (vd: vtc.vn, cubet.com)")
                 with rc2:
                     rule_type = st.selectbox("Loại", ["whitelist", "blacklist"])
                 with rc3:
                     rule_note = st.text_input("Ghi chú (không bắt buộc)")
-                if st.form_submit_button("➕ Thêm / Cập nhật Rule"):
+                if st.form_submit_button("➕ Thêm Rule"):
                     if rule_dom.strip():
                         add_domain_rule(rule_dom, rule_type, rule_note)
                         st.success(f"Đã thêm {rule_dom.strip()} vào {rule_type}.")
                         st.rerun()
+
+            rules_list = get_domain_rules()
+            if not rules_list:
+                st.info("Chưa có rule động nào.")
+            else:
+                st.table(pd.DataFrame(rules_list))
+
+                # Sửa hoặc Xóa rule đang có
+                rule_map = {
+                    f"#{item['id']} — {item['domain']} ({item['rule_type']})": item
+                    for item in rules_list
+                }
+                selected_label = st.selectbox(
+                    "Chọn rule để Sửa hoặc Xóa",
+                    list(rule_map.keys()),
+                    key="select_rule_edit",
+                )
+                selected = rule_map[selected_label]
+
+                with st.form("edit_rule_form"):
+                    ec1, ec2, ec3 = st.columns([2, 1.2, 2])
+                    with ec1:
+                        new_dom = st.text_input("Tên miền", value=selected["domain"])
+                    with ec2:
+                        new_type = st.selectbox(
+                            "Loại",
+                            ["whitelist", "blacklist"],
+                            index=0 if selected["rule_type"] == "whitelist" else 1,
+                        )
+                    with ec3:
+                        new_note = st.text_input("Ghi chú", value=selected.get("note") or "")
+
+                    b1, b2 = st.columns(2)
+                    with b1:
+                        save_edit = st.form_submit_button("💾 Lưu thay đổi", use_container_width=True)
+                    with b2:
+                        do_delete = st.form_submit_button("🗑️ Xóa rule này", use_container_width=True)
+
+                    if save_edit and new_dom.strip():
+                        update_domain_rule(int(selected["id"]), new_dom, new_type, new_note)
+                        st.success(f"Đã cập nhật rule #{selected['id']}.")
+                        st.rerun()
+                    elif do_delete:
+                        delete_domain_rule(int(selected["id"]))
+                        st.success(f"Đã xóa rule #{selected['id']}.")
+                        st.rerun()
+
 
             rules_list = get_domain_rules()
             if not rules_list:
