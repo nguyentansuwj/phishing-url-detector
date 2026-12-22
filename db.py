@@ -162,6 +162,11 @@ def clear_scan_history() -> None:
         with conn.cursor() as cur:
             cur.execute("DELETE FROM scan_logs;")
 
+def delete_scan_log(scan_id: int) -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM scan_logs WHERE id = %s;", (int(scan_id),))
+
 
 def save_feedback(
     url: str,

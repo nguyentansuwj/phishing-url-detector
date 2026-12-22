@@ -12,6 +12,7 @@ from db import (
     clear_scan_history,
     delete_domain_rule,
     delete_feedback,
+    delete_scan_log,
     get_domain_rules,
     get_feedbacks,
     get_scan_history,
@@ -85,6 +86,23 @@ def render_admin_dashboard(defang_fn) -> None:
         df_hist = pd.DataFrame(all_hist)
         df_hist["url"] = df_hist["url"].apply(defang_fn)
         st.dataframe(df_hist, use_container_width=True, hide_index=True)
+
+        # Chọn xóa từng dòng hoặc nhiều dòng rác cùng lúc
+        hist_map = {
+            f"#{row['id']} — {defang_fn(row['url'])} ({row['scanned_at']})": row["id"]
+            for row in all_hist
+        }
+        selected_hist_ids = st.multiselect(
+            "Chọn các lượt quét muốn xóa",
+            options=list(hist_map.keys()),
+            key="delete_selected_scans",
+        )
+        if st.button("🗑️ Xóa các lượt quét đã chọn", disabled=not selected_hist_ids):
+            for label in selected_hist_ids:
+                delete_scan_log(int(hist_map[label]))
+            st.success(f"Đã xóa {len(selected_hist_ids)} lượt quét.")
+            st.rerun()
+
     c_exp, c_del = st.columns(2)
     with c_exp:
         if all_hist:
@@ -108,6 +126,7 @@ def render_admin_dashboard(defang_fn) -> None:
             clear_scan_history()
             st.success("Đã xóa toàn bộ lịch sử quét.")
             st.rerun()
+
 
     st.divider()
 
