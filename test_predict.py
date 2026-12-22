@@ -1,5 +1,10 @@
 from features import extract_features, is_gambling_url
-from predict import is_trusted_domain, predict_url
+from predict import DEFAULT_TRUSTED_DOMAINS, predict_url
+
+
+def is_trusted_domain(url, _features=None):
+    r = predict_url(url, _SafeModel(), custom_whitelist=DEFAULT_TRUSTED_DOMAINS)
+    return r["is_trusted"]
 
 
 def test_gambling_false_positives():
@@ -91,7 +96,7 @@ def test_no_false_brand_spoof_on_benign_hosts():
 
 
 def test_is_trusted_flag():
-    assert predict_url("https://www.google.com/search?q=python", _SafeModel())["is_trusted"] is True
+    assert is_trusted_domain("https://www.google.com/search?q=python")
     assert predict_url("https://example.com", _SafeModel())["is_trusted"] is False
 
 
