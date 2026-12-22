@@ -1,4 +1,3 @@
-cat << 'EOF' > .dockerignore
 venv/
 .venv/
 __pycache__/
@@ -8,4 +7,3 @@ __pycache__/
 .gitignore
 *.db
 data/malicious_phish.csv
-EOF

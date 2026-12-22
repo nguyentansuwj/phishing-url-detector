@@ -1,7 +1,9 @@
+import hmac
+import os
 from typing import Optional
 
 import joblib
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, Field
 
@@ -21,6 +23,12 @@ if model is None and text_model is None:
         "Không tìm thấy mô hình (model.joblib hoặc model_text.joblib). "
         "Hãy chạy train.py trước."
     )
+
+
+def require_key(x_api_key: str = Header(default="")):
+    key = os.getenv("ADMIN_API_KEY", "")
+    if not key or not hmac.compare_digest(x_api_key.encode(), key.encode()):
+        raise HTTPException(status_code=401, detail="Không có quyền truy cập.")
 
 
 class PredictRequest(BaseModel):
@@ -67,7 +75,7 @@ def predict(req: PredictRequest):
     return r
 
 
-@app.get("/history")
+@app.get("/history", dependencies=[Depends(require_key)])
 def history(limit: int = 50):
     return {"items": get_scan_history(limit=min(max(limit, 1), 200))}
 

@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: phishing_user
       POSTGRES_PASSWORD: phishing_pass
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,6 +21,7 @@ services:
     container_name: phishing-api
     command: uvicorn api:app --host 0.0.0.0 --port 8000
     environment:
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       DATABASE_URL: postgresql://phishing_user:phishing_pass@db:5432/phishing_db
     ports:
       - "8000:8000"

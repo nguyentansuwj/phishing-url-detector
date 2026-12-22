@@ -79,3 +79,25 @@ def test_scan_log_id_khong_ton_tai(api):
         "url": "http://a.com", "predicted_label": "a",
         "user_expected_label": "b", "scan_log_id": 999999999})
     assert r.status_code < 500
+
+
+@pytest.mark.parametrize("url", [
+    "https://google.com//url?q=evil.xyz",
+    "https://google.com/%75rl?q=evil.xyz",
+    "https://google.com/x/../url?q=evil.xyz",
+    "https://l.facebook.com//l.php?u=evil.xyz",
+])
+def test_duong_dan_bien_the(url):
+    assert not check(url)["is_trusted"]
+
+
+def test_bty_chi_khop_nguyen_tu():
+    assert not is_gambling_url("https://docs.python.org/subtypes")
+    assert is_gambling_url("https://bty.com")
+
+
+def test_history_can_khoa(api, monkeypatch):
+    monkeypatch.setenv("ADMIN_API_KEY", "khoa-thu")
+    client = api[0]
+    assert client.get("/history").status_code == 401
+    assert client.get("/history", headers={"X-API-Key": "khoa-thu"}).status_code == 200

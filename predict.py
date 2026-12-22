@@ -1,5 +1,6 @@
+import posixpath
 import re
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import joblib
 import pandas as pd
@@ -50,7 +51,7 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
         return False
 
     bare_host = host.removeprefix("www.")
-    path = p.path.lower()
+    path = "/" + posixpath.normpath(unquote(p.path)).lstrip("/").lower() + "/"
 
     if (
         feats["has_at_symbol"]
@@ -68,7 +69,7 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
         return False
     registered = f"{ext.domain}.{ext.suffix}".lower()
 
-    if any(registered == dom and path.startswith(prefix) for dom, prefix in BLOCKED_REDIRECT_PATHS):
+    if any(registered == dom and path.startswith(prefix.rstrip("/") + "/") for dom, prefix in BLOCKED_REDIRECT_PATHS):
         return False
 
     return True

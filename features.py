@@ -82,7 +82,7 @@ GAMBLING_WORDS = (
 )
 
 # Các từ ngắn dễ trùng chuỗi con -> chỉ khớp nguyên từ (token)
-SHORT_GAMBLING_WORDS = {"slot", "lode", "banca", "m88", "w88", "nohu"}
+SHORT_GAMBLING_WORDS = {"slot", "lode", "banca", "m88", "w88", "nohu", "bty"}
 
 
 def calculate_entropy(text: str) -> float:
