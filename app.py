@@ -4,7 +4,9 @@ import urllib.parse
 import joblib
 import pandas as pd
 import streamlit as st
+import time
 
+from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback, was_recently_scanned
 from admin_view import render_admin_dashboard
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
 from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
@@ -109,11 +111,17 @@ with search_col:
 st.write("")
 
 if submitted:
-    if not user_url.strip():
+    now = time.time()
+    last_ts = st.session_state.get("last_submit_ts", 0.0)
+
+    if now - last_ts < 3.0:
+        st.warning("Bạn thao tác quá nhanh, vui lòng đợi 3 giây rồi thử lại.")
+    elif not user_url.strip():
         st.warning("Vui lòng nhập một đường link (URL) để kiểm tra.")
     elif not is_valid_url(user_url.strip()):
         st.warning("Đường link không hợp lệ, vui lòng kiểm tra lại.")
     else:
+        st.session_state["last_submit_ts"] = now
         custom_wl, custom_bl = get_rule_sets()
         r = predict_url(
             user_url,
@@ -123,14 +131,20 @@ if submitted:
             custom_blacklist=custom_bl,
         )
         signs = get_suspicious_signs(r, r["features"])
-        scan_id = log_scan(
-            url=r["url"],
-            result_label=r["label"],
-            level=r["level"],
-            risk_score=r["confidence_malicious"],
-            suspicious_signs=signs,
-        )
+
+        # Nếu URL này vừa được quét trong 60 giây qua -> không ghi trùng vào DB
+        if was_recently_scanned(r["url"], seconds=60):
+            scan_id = None
+        else:
+            scan_id = log_scan(
+                url=r["url"],
+                result_label=r["label"],
+                level=r["level"],
+                risk_score=r["confidence_malicious"],
+                suspicious_signs=signs,
+            )
         st.session_state["last_scan"] = {"id": scan_id, "result": r}
+
 
 show_admin = st.query_params.get("admin") == "1"
 if show_admin:

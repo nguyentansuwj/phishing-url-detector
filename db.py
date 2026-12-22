@@ -319,3 +319,20 @@ def get_scan_stats() -> dict:
                 """
             )
             return dict(cur.fetchone() or {})
+"""kiểm tra trùng lặp """
+def was_recently_scanned(url: str, seconds: int = 60) -> bool:
+    clean_url = url.replace("\x00", "").strip()
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT 1
+                FROM scan_logs
+                WHERE url = %s
+                  AND scanned_at >= NOW() - (%s * INTERVAL '1 second')
+                LIMIT 1;
+                """,
+                (clean_url, int(seconds)),
+            )
+            return cur.fetchone() is not None
+
