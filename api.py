@@ -3,10 +3,11 @@ import os
 from typing import Optional
 
 import joblib
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, Field
 
+import ratelimit
 from config import MODEL_PATH, MODEL_TEXT_PATH
 from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
 from predict import get_suspicious_signs, predict_url
@@ -31,6 +32,14 @@ def require_key(x_api_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Không có quyền truy cập.")
 
 
+def limit(name: str, per_minute: int):
+    def check(request: Request):
+        ip = request.client.host if request.client else "?"
+        if not ratelimit.allow(f"{name}:{ip}", per_minute, 60):
+            raise HTTPException(status_code=429, detail="Quá nhiều yêu cầu, thử lại sau 1 phút.")
+    return Depends(check)
+
+
 class PredictRequest(BaseModel):
     url: str = Field(..., min_length=1, max_length=2000)
 
@@ -48,7 +57,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[limit("predict", 30)])
 def predict(req: PredictRequest):
     url = req.url.strip()
     if not url or "\x00" in url or any(c in url for c in " <>"):
@@ -80,7 +89,7 @@ def history(limit: int = 50):
     return {"items": get_scan_history(limit=min(max(limit, 1), 200))}
 
 
-@app.post("/feedback")
+@app.post("/feedback", dependencies=[limit("feedback", 5)])
 def feedback(req: FeedbackRequest):
     if "\x00" in req.url or "\x00" in req.predicted_label or "\x00" in req.user_expected_label:
         raise HTTPException(status_code=400, detail="Dữ liệu chứa ký tự không hợp lệ.")

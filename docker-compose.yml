@@ -5,7 +5,8 @@ services:
     environment:
       POSTGRES_DB: phishing_db
       POSTGRES_USER: phishing_user
-      POSTGRES_PASSWORD: phishing_pass
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Chưa đặt POSTGRES_PASSWORD trong .env}
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
@@ -22,9 +23,12 @@ services:
     command: uvicorn api:app --host 0.0.0.0 --port 8000
     environment:
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
-      DATABASE_URL: postgresql://phishing_user:phishing_pass@db:5432/phishing_db
+      DATABASE_URL: postgresql://phishing_user:${POSTGRES_PASSWORD}@db:5432/phishing_db
+    volumes:
+      - ./intel:/app/intel:ro
+    restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -34,9 +38,14 @@ services:
     container_name: phishing-web
     command: streamlit run app.py --server.address=0.0.0.0 --server.port=8501
     environment:
-      DATABASE_URL: postgresql://phishing_user:phishing_pass@db:5432/phishing_db
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+      DATABASE_URL: postgresql://phishing_user:${POSTGRES_PASSWORD}@db:5432/phishing_db
+    volumes:
+      - ./intel:/app/intel:ro
+    restart: unless-stopped
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     depends_on:
       db:
         condition: service_healthy

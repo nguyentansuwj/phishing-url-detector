@@ -16,3 +16,5 @@ data/
 
 # Mô hình đã huấn luyện
 *.joblib
+.env
+intel/

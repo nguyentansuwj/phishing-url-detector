@@ -1,7 +1,7 @@
 from pathlib import Path
 import pandas as pd
 
-from config import EXTRA_MALICIOUS_PATH
+from config import EXTRA_MALICIOUS_PATH, FEEDBACK_PATH
 from features import extract_features, strip_scheme_and_www
 
 
@@ -11,6 +11,7 @@ def load_and_clean_data(
     extra_malicious_path=EXTRA_MALICIOUS_PATH,
     sample_size=None,
     random_state=42,
+    feedback_path=FEEDBACK_PATH,
 ) -> pd.DataFrame:
     df = pd.read_csv(filepath)
 
@@ -21,6 +22,15 @@ def load_and_clean_data(
             print(f"Đã nạp thêm {len(extra_df):,} dòng từ {extra_path}")
         elif extra_path:
             print(f"CẢNH BÁO: không tìm thấy {extra_path}, bỏ qua.")
+
+    # Nhãn đã được admin duyệt ghi đè nhãn cũ của cùng URL
+    if feedback_path and Path(feedback_path).exists():
+        fb = pd.read_csv(feedback_path).dropna(subset=["url", "type"])
+        key = lambda s: s.map(lambda u: strip_scheme_and_www(str(u).strip()).lower())
+        fb = fb[~key(fb["url"]).duplicated(keep="last")]
+        df = df.dropna(subset=["url"])
+        df = pd.concat([df[~key(df["url"]).isin(set(key(fb["url"])))], fb], ignore_index=True)
+        print(f"Đã nạp {len(fb):,} phản hồi đã duyệt")
 
     df = df.dropna(subset=["url", "type"]).copy()
     # 0 = an toàn (benign), 1 = độc hại (phishing, defacement, malware)

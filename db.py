@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 import psycopg
 from psycopg.rows import dict_row
 
+from privacy import redact_url
+
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 DATABASE_URL = os.getenv(
@@ -86,6 +88,25 @@ def init_db() -> None:
                 );
                 """
             )
+    migrate_feedback_status()
+
+
+def migrate_feedback_status() -> None:
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("ALTER TABLE user_feedbacks ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'")
+
+
+def set_feedback_status(feedback_id: int, status: str) -> None:
+    if status not in ("pending", "approved", "rejected"):
+        raise ValueError(status)
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE user_feedbacks SET status = %s WHERE id = %s", (status, int(feedback_id)))
+
+
+def get_approved_feedback() -> list[dict]:
+    with get_conn() as conn, conn.cursor() as cur:
+        cur.execute("SELECT url, user_expected_label FROM user_feedbacks WHERE status = 'approved' ORDER BY id")
+        return cur.fetchall()
 
 
 def log_scan(
@@ -104,7 +125,7 @@ def log_scan(
                 VALUES (%s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
-                (url.replace("\x00", ""), result_label, level, float(risk_score), signs_json),
+                (redact_url(url), result_label, level, float(risk_score), signs_json),
             )
             return int(cur.fetchone()["id"])
 
@@ -149,7 +170,7 @@ def save_feedback(
     note: str = "",
     scan_log_id: int | None = None,
 ) -> int:
-    clean_url = url.replace("\x00", "").strip()[:2000]
+    clean_url = redact_url(url)[:2000]
     clean_pred = predicted_label.replace("\x00", "").strip()[:200]
     clean_exp = user_expected_label.replace("\x00", "").strip()[:200]
     clean_note = note.replace("\x00", "").strip()[:500]
@@ -171,7 +192,7 @@ def get_feedbacks(limit: int = 200) -> list[dict]:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                SELECT id, url, predicted_label, user_expected_label, note, created_at
+                SELECT id, url, predicted_label, user_expected_label, note, status, created_at
                 FROM user_feedbacks
                 ORDER BY id DESC
                 LIMIT %s;

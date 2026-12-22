@@ -5,6 +5,7 @@ from urllib.parse import unquote, urlsplit
 import joblib
 import pandas as pd
 
+import intel
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
 from features import BRANDS, FREE_HOSTS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
 
@@ -75,6 +76,29 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
     return True
 
 
+# Nơi người ngoài đăng được nội dung: không hạ mức cảnh báo dù tên miền phổ biến
+USER_CONTENT_DOMAINS = {
+    "google.com", "github.com", "githubusercontent.com", "gitlab.com", "dropbox.com", "amazonaws.com",
+    "windows.net", "azurewebsites.net", "cloudfront.net", "notion.site", "notion.so", "sharepoint.com",
+    "discord.com", "discordapp.com", "t.me", "telegram.me", "facebook.com", "medium.com", "wordpress.com",
+    "onrender.com", "herokuapp.com", "googleapis.com", "forms.office.com", "live.com", "mediafire.com",
+}
+NOT_FOUND_LABEL = "Chưa phát hiện dấu hiệu nguy hiểm"
+
+
+def _can_downgrade(url: str, host: str, registered: str, feats: dict) -> bool:
+    return (
+        intel.is_popular(registered)
+        and registered not in USER_CONTENT_DOMAINS
+        and host not in USER_CONTENT_DOMAINS
+        and not feats["is_shortened_url"]
+        and not feats["has_ip_address"]
+        and not feats["has_risky_extension"]
+        and not feats["has_dangerous_scheme"]
+        and is_safe_for_whitelist(url, feats)
+    )
+
+
 def get_suspicious_signs(r: dict, f: dict) -> list[str]:
     """Hàm dùng chung cho cả app.py và api.py."""
     signs = []
@@ -127,6 +151,20 @@ def predict_url(
             "features": feats,
         }
 
+    # Nguồn URL độc hại đã biết (so khớp tại chỗ)
+    if intel.is_known_malicious(clean_url):
+        return {
+            "url": clean_url,
+            "level": "danger",
+            "label": "Độc hại (có trong danh sách cảnh báo)",
+            "confidence_safe": 0.0,
+            "confidence_malicious": 100.0,
+            "is_trusted": False,
+            "is_gambling": gambling,
+            "fake_brand": False,
+            "features": feats,
+        }
+
     # Lớp 1: Whitelist động từ Admin + BẮT BUỘC qua kiểm tra an toàn
     if (
         custom_whitelist
@@ -136,7 +174,7 @@ def predict_url(
         return {
             "url": clean_url,
             "level": "safe",
-            "label": "An toàn (Whitelist Admin)",
+            "label": "Trong danh sách tin cậy (Whitelist Admin)",
             "confidence_safe": 100.0,
             "confidence_malicious": 0.0,
             "is_trusted": True,
@@ -183,7 +221,14 @@ def predict_url(
     elif p_mal >= WARNING_THRESHOLD * 100:
         level, label = "warning", "Nghi ngờ / Cần thận trọng"
     else:
-        level, label = "safe", "An toàn"
+        level, label = "safe", NOT_FOUND_LABEL
+
+    # Tên miền phổ biến: hạ một mức, chỉ khi cảnh báo đến từ điểm mô hình
+    if level != "safe" and not fake_brand and not gambling and _can_downgrade(clean_url, host, registered, feats):
+        if level == "danger":
+            level, label = "warning", "Cần thận trọng (tên miền phổ biến)"
+        else:
+            level, label = "safe", NOT_FOUND_LABEL
 
     return {
         "url": clean_url,

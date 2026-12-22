@@ -4,6 +4,9 @@ import os
 import pandas as pd
 import streamlit as st
 
+import ratelimit
+from client_ip import client_ip
+
 from db import (
     add_domain_rule,
     clear_scan_history,
@@ -13,6 +16,7 @@ from db import (
     get_feedbacks,
     get_scan_history,
     get_scan_stats,
+    set_feedback_status,
     seed_default_rules,
     update_domain_rule,
 )
@@ -34,16 +38,27 @@ def render_admin_dashboard(defang_fn) -> None:
     st.subheader("🔒 Bảng điều khiển Quản trị viên")
     admin_password = os.getenv("ADMIN_PASSWORD", "")
 
-    if not admin_password:
-        st.info("Chưa cấu hình biến môi trường `ADMIN_PASSWORD` trên server.")
+    if len(admin_password) < 12:
+        st.info("Cần đặt `ADMIN_PASSWORD` dài ít nhất 12 ký tự trên server.")
         return
 
     pwd = st.text_input("Nhập mật khẩu Admin", type="password", key="admin_pwd")
     if not pwd:
         return
-    if not hmac.compare_digest(pwd, admin_password):
+    key = f"admin:{client_ip()}"
+    if not st.session_state.get("is_admin"):
+        if ratelimit.blocked(key, 5, 900) or ratelimit.blocked("admin:all", 50, 900):
+            st.error("Sai quá nhiều lần. Thử lại sau 15 phút.")
+            return
+    if not hmac.compare_digest(pwd.encode(), admin_password.encode()):
+        st.session_state["is_admin"] = False
+        if st.session_state.get("last_wrong") != pwd:
+            st.session_state["last_wrong"] = pwd
+            ratelimit.record(key)
+            ratelimit.record("admin:all")
         st.error("Sai mật khẩu Admin.")
         return
+    st.session_state["is_admin"] = True
 
     st.success("Đã xác thực quyền Admin.")
 
@@ -57,7 +72,7 @@ def render_admin_dashboard(defang_fn) -> None:
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Tổng lượt quét", total)
-    m2.metric("An toàn", f"{safe_c} ({(safe_c / total * 100) if total else 0:.1f}%)")
+    m2.metric("Chưa phát hiện", f"{safe_c} ({(safe_c / total * 100) if total else 0:.1f}%)")
     m3.metric("Nghi ngờ", f"{warn_c} ({(warn_c / total * 100) if total else 0:.1f}%)")
     m4.metric("Độc hại", f"{danger_c} ({(danger_c / total * 100) if total else 0:.1f}%)")
 
@@ -66,6 +81,10 @@ def render_admin_dashboard(defang_fn) -> None:
     # --- 2. QUẢN LÝ LỊCH SỬ QUÉT ---
     st.markdown("### 🧹 2. Quản lý lịch sử quét")
     all_hist = get_scan_history(limit=1000)
+    if all_hist:
+        df_hist = pd.DataFrame(all_hist)
+        df_hist["url"] = df_hist["url"].apply(defang_fn)
+        st.dataframe(df_hist, use_container_width=True, hide_index=True)
     c_exp, c_del = st.columns(2)
     with c_exp:
         if all_hist:
@@ -108,6 +127,15 @@ def render_admin_dashboard(defang_fn) -> None:
             file_name="user_feedbacks.csv",
             mime="text/csv",
         )
+        review_id = st.number_input("ID feedback cần duyệt", min_value=1, step=1, key="fb_review_id")
+        ok_col, no_col = st.columns(2)
+        if ok_col.button("✅ Duyệt (đưa vào dữ liệu train)"):
+            set_feedback_status(int(review_id), "approved")
+            st.rerun()
+        if no_col.button("❌ Từ chối"):
+            set_feedback_status(int(review_id), "rejected")
+            st.rerun()
+
         fb_id_del = st.number_input("Nhập ID feedback cần xóa", min_value=1, step=1, key="fb_del_id")
         if st.button("Xóa feedback này"):
             delete_feedback(int(fb_id_del))
