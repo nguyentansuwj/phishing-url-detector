@@ -16,6 +16,15 @@ st.set_page_config(
     layout="wide",
 )
 
+def defang_url(url: str) -> str:
+    return (
+        str(url)
+        .replace("https://", "hxxps://")
+        .replace("http://", "hxxp://")
+        .replace(".", "[.]")
+    )
+
+
 
 init_db()
 
@@ -389,4 +398,5 @@ with tab_history:
             }
         )
         df_hist["Rủi ro (%)"] = df_hist["Rủi ro (%)"].map(lambda x: f"{x:.2f}%")
+        history_df["URL (text thuần)"] = history_df["URL (text thuần)"].apply(defang_url)
         st.table(df_hist)

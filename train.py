@@ -79,9 +79,9 @@ def main():
     # 1. Huấn luyện Random Forest (43 đặc trưng lexical)
     print("Đang huấn luyện RandomForestClassifier (chia theo tên miền)...")
     rf = RandomForestClassifier(
-        n_estimators=100,
-        max_depth=20,
-        min_samples_leaf=2,
+        n_estimators=50,
+        max_depth=12,
+        min_samples_leaf=10,
         random_state=1,
         n_jobs=-1,
     )
