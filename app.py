@@ -432,8 +432,8 @@ with tab_history:
         df_hist["URL (text thuần)"] = df_hist["URL (text thuần)"].apply(defang_url)
         st.table(df_hist)
 
- if tab_admin is not None:
-    with tab_admin:
+    if tab_admin is not None:
+     with tab_admin:
         st.subheader("🔒 Bảng điều khiển Quản trị viên")
         admin_password = os.getenv("ADMIN_PASSWORD", "")
 
