@@ -5,42 +5,10 @@ import joblib
 import pandas as pd
 
 from config import MODEL_PATH, MODEL_TEXT_PATH
-from features import BRANDS, FREE_HOSTS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
+from features import BRANDS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
 
-TRUSTED_DOMAINS = set().union(*BRANDS.values())
-
-BLOCKED_TRUSTED_SUBDOMAINS = {
-    "docs.google.com",
-    "drive.google.com",
-    "script.google.com",
-    "sites.google.com",
-    "forms.gle",
-    "github.com",
-    "gist.github.com",
-}
-
-
-def is_trusted_domain(url: str, feats: dict) -> bool:
-    try:
-        p = urlsplit(url if "://" in url else "http://" + url)
-        host = (p.hostname or "").lower()
-    except ValueError:
-        return False
-
-    if (
-        feats["has_url_in_query"]
-        or feats["has_redirect_param"]
-        or (host == "google.com" and p.path.startswith("/url"))
-        or host in BLOCKED_TRUSTED_SUBDOMAINS
-        or any(host == h or host.endswith("." + h) for h in FREE_HOSTS)
-    ):
-        return False
-
-    ext = _TLD(host)
-    if not ext.domain or not ext.suffix:
-        return False
-    registered = f"{ext.domain}.{ext.suffix}".lower()
-    return registered in TRUSTED_DOMAINS
+# Chỉ dùng để nạp 1 lần vào DB từ giao diện Admin (không hardcode trong luồng dự đoán)
+DEFAULT_TRUSTED_DOMAINS = set().union(*BRANDS.values())
 
 
 def predict_url(
@@ -61,7 +29,7 @@ def predict_url(
     ext = _TLD(host)
     registered = f"{ext.domain}.{ext.suffix}".lower() if ext.domain and ext.suffix else host
 
-    # Lớp 0: Blacklist động từ Admin
+    # Lớp 0: Blacklist động từ Admin (ưu tiên cao nhất)
     if custom_blacklist and (host in custom_blacklist or registered in custom_blacklist):
         return {
             "url": clean_url,
@@ -75,12 +43,12 @@ def predict_url(
             "features": feats,
         }
 
-    # Lớp 1: Whitelist động từ Admin hoặc các tên miền đã xác thực
-    if (custom_whitelist and (host in custom_whitelist or registered in custom_whitelist)) or is_trusted_domain(clean_url, feats):
+    # Lớp 1: Whitelist động từ Admin
+    if custom_whitelist and (host in custom_whitelist or registered in custom_whitelist):
         return {
             "url": clean_url,
             "level": "safe",
-            "label": "An toàn (Tên miền đã xác thực)",
+            "label": "An toàn (Whitelist Admin)",
             "confidence_safe": 100.0,
             "confidence_malicious": 0.0,
             "is_trusted": True,

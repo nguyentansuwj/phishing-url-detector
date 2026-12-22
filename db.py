@@ -1,14 +1,12 @@
 import json
 import os
 from contextlib import contextmanager
+from zoneinfo import ZoneInfo
 
 import psycopg
 from psycopg.rows import dict_row
 
-from zoneinfo import ZoneInfo
-
 VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
@@ -71,6 +69,12 @@ def init_db() -> None:
             )
 
 
+def _format_vn_time(dt) -> str:
+    if not dt:
+        return ""
+    return dt.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def log_scan(
     url: str,
     result_label: str,
@@ -89,8 +93,7 @@ def log_scan(
                 """,
                 (url, result_label, level, float(risk_score), signs_json),
             )
-            row = cur.fetchone()
-            return int(row["id"])
+            return int(cur.fetchone()["id"])
 
 
 def get_scan_history(limit: int = 50) -> list[dict]:
@@ -115,11 +118,15 @@ def get_scan_history(limit: int = 50) -> list[dict]:
             item["suspicious_signs"] = ", ".join(signs) if signs else "Không có"
         except (TypeError, json.JSONDecodeError):
             item["suspicious_signs"] = str(item["suspicious_signs"] or "Không có")
-            if item.get("scanned_at"):
-                item["scanned_at"] = item["scanned_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
-
+        item["scanned_at"] = _format_vn_time(item.get("scanned_at"))
         results.append(item)
     return results
+
+
+def clear_scan_history() -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM scan_logs;")
 
 
 def save_feedback(
@@ -139,19 +146,10 @@ def save_feedback(
                 """,
                 (scan_log_id, url, predicted_label, user_expected_label, note.strip()),
             )
-            row = cur.fetchone()
-            return int(row["id"])
+            return int(cur.fetchone()["id"])
 
 
-# --- PHẦN 1: QUẢN LÝ LỊCH SỬ ---
-def clear_scan_history() -> None:
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM scan_logs;")
-
-
-# --- PHẦN 2: QUẢN LÝ FEEDBACK ---
-def get_feedbacks(limit: int = 100) -> list[dict]:
+def get_feedbacks(limit: int = 200) -> list[dict]:
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -164,14 +162,10 @@ def get_feedbacks(limit: int = 100) -> list[dict]:
                 (int(limit),),
             )
             rows = cur.fetchall()
-    results = []
-    for row in rows:
-        item = dict(row)
-        if item.get("created_at"):
-            item["created_at"] = item["created_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
-
-        results.append(item)
-    return results
+    return [
+        {**dict(row), "created_at": _format_vn_time(row.get("created_at"))}
+        for row in rows
+    ]
 
 
 def delete_feedback(feedback_id: int) -> None:
@@ -180,7 +174,6 @@ def delete_feedback(feedback_id: int) -> None:
             cur.execute("DELETE FROM user_feedbacks WHERE id = %s;", (int(feedback_id),))
 
 
-# --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
 def add_domain_rule(domain: str, rule_type: str, note: str = "") -> None:
     clean_domain = domain.strip().lower().removeprefix("www.")
     if not clean_domain:
@@ -199,31 +192,6 @@ def add_domain_rule(domain: str, rule_type: str, note: str = "") -> None:
             )
 
 
-def get_domain_rules() -> list[dict]:
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, domain, rule_type, note, created_at
-                FROM domain_rules
-                ORDER BY id DESC;
-                """
-            )
-            rows = cur.fetchall()
-    results = []
-    for row in rows:
-        item = dict(row)
-        if item.get("created_at"):
-            item["created_at"] = item["created_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
-
-        results.append(item)
-    return results
-
-
-def delete_domain_rule(rule_id: int) -> None:
-    with get_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM domain_rules WHERE id = %s;", (int(rule_id),))
 def update_domain_rule(rule_id: int, domain: str, rule_type: str, note: str = "") -> None:
     clean_domain = domain.strip().lower().removeprefix("www.")
     if not clean_domain:
@@ -242,7 +210,55 @@ def update_domain_rule(rule_id: int, domain: str, rule_type: str, note: str = ""
             )
 
 
-# --- PHẦN 4: THỐNG KÊ HỆ THỐNG ---
+def get_domain_rules() -> list[dict]:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT id, domain, rule_type, note, created_at
+                FROM domain_rules
+                ORDER BY id DESC;
+                """
+            )
+            rows = cur.fetchall()
+    return [
+        {**dict(row), "created_at": _format_vn_time(row.get("created_at"))}
+        for row in rows
+    ]
+
+
+def delete_domain_rule(rule_id: int) -> None:
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM domain_rules WHERE id = %s;", (int(rule_id),))
+
+
+def seed_default_rules(
+    domains: set[str],
+    rule_type: str = "whitelist",
+    note: str = "Mặc định từ hệ thống",
+) -> int:
+    if not domains:
+        return 0
+    inserted = 0
+    with get_conn() as conn:
+        with conn.cursor() as cur:
+            for d in sorted(domains):
+                clean = d.strip().lower().removeprefix("www.")
+                if not clean:
+                    continue
+                cur.execute(
+                    """
+                    INSERT INTO domain_rules (domain, rule_type, note)
+                    VALUES (%s, %s, %s)
+                    ON CONFLICT (domain) DO NOTHING;
+                    """,
+                    (clean, rule_type, note),
+                )
+                inserted += cur.rowcount
+    return inserted
+
+
 def get_scan_stats() -> dict:
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -256,5 +272,4 @@ def get_scan_stats() -> dict:
                 FROM scan_logs;
                 """
             )
-            summary = dict(cur.fetchone() or {})
-    return summary
+            return dict(cur.fetchone() or {})

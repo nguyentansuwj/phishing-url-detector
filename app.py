@@ -1,27 +1,13 @@
-import hmac
 import html
-import os
 import urllib.parse
 
 import joblib
 import pandas as pd
 import streamlit as st
 
+from admin_view import render_admin_dashboard
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from db import (
-    add_domain_rule,
-    clear_scan_history,
-    delete_domain_rule,
-    delete_feedback,
-    get_domain_rules,
-    get_feedbacks,
-    get_scan_history,
-    get_scan_stats,
-    init_db,
-    log_scan,
-    save_feedback,
-    update_domain_rule,
-)
+from db import get_domain_rules, get_scan_history, init_db, log_scan, save_feedback
 from features import _TLD, parse_ip
 from predict import predict_url
 
@@ -73,95 +59,29 @@ def get_suspicious_signs(r: dict, f: dict) -> list[str]:
     return signs
 
 
-# Custom CSS phong cách Dark Security Dashboard (kiểu ChongLuaDao)
 st.markdown(
     """
     <style>
-    .stApp {
-        background-color: #14181b;
-        color: #e6edf3;
-    }
-    .hero-title {
-        text-align: center;
-        font-size: 2.2rem;
-        font-weight: 700;
-        color: #f0f6fc;
-        margin-bottom: 0.3rem;
-    }
-    .hero-sub {
-        text-align: center;
-        color: #9ba3ab;
-        margin-bottom: 1.5rem;
-    }
-    .card {
-        background-color: #1d2226;
-        border: 1px solid #2d343a;
-        border-radius: 12px;
-        padding: 18px 20px;
-        margin-bottom: 16px;
-        min-height: 280px;
-    }
-    .card-title {
-        font-size: 1.05rem;
-        font-weight: 600;
-        color: #d0d7de;
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    .verdict-banner {
-        border-radius: 8px;
-        padding: 14px;
-        text-align: center;
-        font-size: 1.45rem;
-        font-weight: 700;
-        color: #ffffff;
-        margin-bottom: 16px;
-    }
+    .stApp { background-color: #14181b; color: #e6edf3; }
+    .hero-title { text-align: center; font-size: 2.2rem; font-weight: 700; color: #f0f6fc; margin-bottom: 0.3rem; }
+    .hero-sub { text-align: center; color: #9ba3ab; margin-bottom: 1.5rem; }
+    .card { background-color: #1d2226; border: 1px solid #2d343a; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px; min-height: 280px; }
+    .card-title { font-size: 1.05rem; font-weight: 600; color: #d0d7de; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+    .verdict-banner { border-radius: 8px; padding: 14px; text-align: center; font-size: 1.45rem; font-weight: 700; color: #ffffff; margin-bottom: 16px; }
     .verdict-safe { background-color: #198754; }
     .verdict-warning { background-color: #d97706; }
     .verdict-danger { background-color: #dc2626; }
-    .check-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 8px 0;
-        border-bottom: 1px solid #2a3036;
-        font-size: 0.92rem;
-    }
+    .check-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #2a3036; font-size: 0.92rem; }
     .check-row:last-child { border-bottom: none; }
     .badge-ok { color: #34d399; font-weight: 600; }
     .badge-warn { color: #fbbf24; font-weight: 600; }
     .badge-bad { color: #f87171; font-weight: 600; }
     .info-label { color: #9ba3ab; font-size: 0.88rem; }
     .info-val { color: #f0f6fc; font-weight: 600; font-size: 0.92rem; text-align: right; }
-    .ext-link-btn {
-        display: block;
-        text-align: center;
-        background-color: #252b30;
-        border: 1px solid #374151;
-        border-radius: 8px;
-        padding: 10px 14px;
-        color: #e6edf3 !important;
-        text-decoration: none !important;
-        font-weight: 600;
-        margin-top: 6px;
-    }
-    .ext-link-btn:hover {
-        border-color: #22c55e;
-        background-color: #2b333a;
-    }
-    div.stButton > button[kind="primary"] {
-        background-color: #22c55e;
-        border-color: #22c55e;
-        color: #0b1115;
-        font-weight: 700;
-        height: 42px;
-    }
-    div.stButton > button[kind="primary"]:hover {
-        background-color: #16a34a;
-        border-color: #16a34a;
-    }
+    .ext-link-btn { display: block; text-align: center; background-color: #252b30; border: 1px solid #374151; border-radius: 8px; padding: 10px 14px; color: #e6edf3 !important; text-decoration: none !important; font-weight: 600; margin-top: 6px; }
+    .ext-link-btn:hover { border-color: #22c55e; background-color: #2b333a; }
+    div.stButton > button[kind="primary"] { background-color: #22c55e; border-color: #22c55e; color: #0b1115; font-weight: 700; height: 42px; }
+    div.stButton > button[kind="primary"]:hover { background-color: #16a34a; border-color: #16a34a; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -186,7 +106,6 @@ except FileNotFoundError as exc:
     st.error(str(exc))
     st.stop()
 
-# --- HEADER & SEARCH BAR ---
 st.markdown('<div class="hero-title">🛡️ Kiểm tra lừa đảo & URL độc hại</div>', unsafe_allow_html=True)
 st.markdown(
     '<div class="hero-sub">Phân tích cấu trúc đường dẫn bằng Machine Learning — offline, không truy cập link đích.</div>',
@@ -235,9 +154,7 @@ if submitted:
         )
         st.session_state["last_scan"] = {"id": scan_id, "result": r}
 
-# Chỉ hiện tab Admin khi truy cập kèm ?admin=1 (có thể đổi tên key nếu muốn)
 show_admin = st.query_params.get("admin") == "1"
-
 if show_admin:
     tab_scan, tab_history, tab_admin = st.tabs(
         ["🔍 Phân tích URL", "📜 Lịch sử quét", "🔒 Quản trị (Admin)"]
@@ -267,16 +184,9 @@ with tab_scan:
         safe_suffix = html.escape(f".{ext.suffix}" if ext.suffix else "—")
         safe_label = html.escape(r["label"])
 
-        if r["level"] == "safe":
-            banner_cls = "verdict-safe"
-        elif r["level"] == "warning":
-            banner_cls = "verdict-warning"
-        else:
-            banner_cls = "verdict-danger"
-
+        banner_cls = "verdict-safe" if r["level"] == "safe" else ("verdict-warning" if r["level"] == "warning" else "verdict-danger")
         col1, col2, col3 = st.columns([1.25, 1.15, 1.1])
 
-        # CỘT 1: Kết luận & Kiểm tra nhanh
         with col1:
             brand_flagged = bool(r.get("fake_brand") or f["is_typosquatting"])
             is_trusted = bool(r.get("is_trusted"))
@@ -306,7 +216,6 @@ with tab_scan:
                 unsafe_allow_html=True,
             )
 
-        # CỘT 2: Phân tích AI & Xác suất
         with col2:
             if model is not None and text_model is not None:
                 model_title = "🤖 Phân tích AI (RF + N-gram)"
@@ -320,7 +229,6 @@ with tab_scan:
                 if mal_pct >= DANGER_THRESHOLD * 100
                 else ("#d97706" if mal_pct >= WARNING_THRESHOLD * 100 else "#22c55e")
             )
-
             st.markdown(
                 f"""
                 <div class="card">
@@ -345,7 +253,6 @@ with tab_scan:
                 unsafe_allow_html=True,
             )
 
-        # CỘT 3: Thông tin bổ sung
         with col3:
             info_rows = [
                 ("Tên miền chính", safe_registered),
@@ -371,7 +278,6 @@ with tab_scan:
                 unsafe_allow_html=True,
             )
 
-        # --- FORM PHẢN HỒI BÁO NHẦM ---
         with st.expander("🚩 Kết quả chưa chính xác? Báo cáo phân loại nhầm"):
             with st.form("feedback_form", clear_on_submit=True):
                 expected = st.selectbox(
@@ -379,8 +285,7 @@ with tab_scan:
                     ["An toàn", "Lừa đảo / Độc hại", "Nghi ngờ / Cờ bạc"],
                 )
                 note = st.text_input("Ghi chú thêm (không bắt buộc)", max_chars=300)
-                send_fb = st.form_submit_button("Gửi phản hồi")
-                if send_fb:
+                if st.form_submit_button("Gửi phản hồi"):
                     save_feedback(
                         url=r["url"],
                         predicted_label=r["label"],
@@ -390,7 +295,6 @@ with tab_scan:
                     )
                     st.success("Đã ghi nhận phản hồi của bạn vào hệ thống!")
 
-        # --- KHU VỰC KIỂM TRA THÊM ---
         st.markdown("#### 🔎 Kiểm tra thêm trên bên thứ ba")
         encoded = urllib.parse.quote(r["url"], safe="")
         host_for_scam = urllib.parse.quote(registered, safe="")
@@ -432,150 +336,6 @@ with tab_history:
         df_hist["URL (text thuần)"] = df_hist["URL (text thuần)"].apply(defang_url)
         st.table(df_hist)
 
-    if tab_admin is not None:
-     with tab_admin:
-        st.subheader("🔒 Bảng điều khiển Quản trị viên")
-        admin_password = os.getenv("ADMIN_PASSWORD", "")
-
-        if not admin_password:
-            st.info("Chưa cấu hình biến môi trường `ADMIN_PASSWORD` trên server.")
-        else:
-            pwd = st.text_input("Nhập mật khẩu Admin", type="password", key="admin_pwd")
-            if pwd and hmac.compare_digest(pwd, admin_password):
-                st.success("Đã xác thực quyền Admin.")
-
-                # --- PHẦN 4: THỐNG KÊ HỆ THỐNG ---
-                st.markdown("### 📊 1. Thống kê hệ thống")
-                stats = get_scan_stats()
-                total = int(stats.get("total") or 0)
-                safe_c = int(stats.get("safe_count") or 0)
-                warn_c = int(stats.get("warning_count") or 0)
-                danger_c = int(stats.get("danger_count") or 0)
-
-                m1, m2, m3, m4 = st.columns(4)
-                m1.metric("Tổng lượt quét", total)
-                m2.metric("An toàn", f"{safe_c} ({(safe_c / total * 100) if total else 0:.1f}%)")
-                m3.metric("Nghi ngờ", f"{warn_c} ({(warn_c / total * 100) if total else 0:.1f}%)")
-                m4.metric("Độc hại", f"{danger_c} ({(danger_c / total * 100) if total else 0:.1f}%)")
-
-                st.divider()
-
-                # --- PHẦN 1: QUẢN LÝ LỊCH SỬ QUÉT ---
-                st.markdown("### 🧹 2. Quản lý lịch sử quét")
-                all_hist = get_scan_history(limit=1000)
-                c_exp, c_del = st.columns(2)
-                with c_exp:
-                    if all_hist:
-                        csv_hist = pd.DataFrame(all_hist).to_csv(index=False).encode("utf-8-sig")
-                        st.download_button(
-                            "📥 Xuất lịch sử quét (CSV)",
-                            data=csv_hist,
-                            file_name="scan_history.csv",
-                            mime="text/csv",
-                            use_container_width=True,
-                        )
-                with c_del:
-                    confirm_clear = st.checkbox(
-                        "Tôi chắc chắn muốn xóa toàn bộ lịch sử",
-                        key="confirm_clear_history",
-                    )
-                    if st.button(
-                        "🗑️ Xóa toàn bộ lịch sử quét",
-                        disabled=not confirm_clear,
-                        use_container_width=True,
-                    ):
-                        clear_scan_history()
-                        st.success("Đã xóa toàn bộ lịch sử quét.")
-                        st.rerun()
-
-                st.divider()
-
-                # --- PHẦN 2: DUYỆT FEEDBACK BÁO NHẦM ---
-                st.markdown("### 🚩 3. Phản hồi báo nhầm từ người dùng")
-                fbs = get_feedbacks(limit=200)
-                if not fbs:
-                    st.info("Chưa có phản hồi nào.")
-                else:
-                    df_fb = pd.DataFrame(fbs)
-                    df_fb["url"] = df_fb["url"].apply(defang_url)
-                    st.table(df_fb)
-                    csv_fb = pd.DataFrame(fbs).to_csv(index=False).encode("utf-8-sig")
-                    st.download_button(
-                        "📥 Xuất Feedback (CSV để train lại model)",
-                        data=csv_fb,
-                        file_name="user_feedbacks.csv",
-                        mime="text/csv",
-                    )
-                    fb_id_del = st.number_input("Nhập ID feedback cần xóa", min_value=1, step=1, key="fb_del_id")
-                    if st.button("Xóa feedback này"):
-                        delete_feedback(int(fb_id_del))
-                        st.success(f"Đã xóa feedback #{int(fb_id_del)}.")
-                        st.rerun()
-
-                st.divider()
-
-                # --- PHẦN 3: WHITELIST / BLACKLIST ĐỘNG ---
-                st.markdown("### 🛡️ 4. Quản lý Whitelist / Blacklist động")
-
-                # Thêm mới
-                with st.form("add_rule_form", clear_on_submit=True):
-                    rc1, rc2, rc3 = st.columns([2, 1.2, 2])
-                    with rc1:
-                        rule_dom = st.text_input("Tên miền mới (vd: vtc.vn, cubet.com)")
-                    with rc2:
-                        rule_type = st.selectbox("Loại", ["whitelist", "blacklist"])
-                    with rc3:
-                        rule_note = st.text_input("Ghi chú (không bắt buộc)")
-                    if st.form_submit_button("➕ Thêm Rule"):
-                        if rule_dom.strip():
-                            add_domain_rule(rule_dom, rule_type, rule_note)
-                            st.success(f"Đã thêm {rule_dom.strip()} vào {rule_type}.")
-                            st.rerun()
-
-                rules_list = get_domain_rules()
-                if not rules_list:
-                    st.info("Chưa có rule động nào.")
-                else:
-                    st.table(pd.DataFrame(rules_list))
-
-                    # Sửa hoặc Xóa rule đang có
-                    rule_map = {
-                        f"#{item['id']} — {item['domain']} ({item['rule_type']})": item
-                        for item in rules_list
-                    }
-                    selected_label = st.selectbox(
-                        "Chọn rule để Sửa hoặc Xóa",
-                        list(rule_map.keys()),
-                        key="select_rule_edit",
-                    )
-                    selected = rule_map[selected_label]
-
-                    with st.form("edit_rule_form"):
-                        ec1, ec2, ec3 = st.columns([2, 1.2, 2])
-                        with ec1:
-                            new_dom = st.text_input("Tên miền", value=selected["domain"])
-                        with ec2:
-                            new_type = st.selectbox(
-                                "Loại",
-                                ["whitelist", "blacklist"],
-                                index=0 if selected["rule_type"] == "whitelist" else 1,
-                            )
-                        with ec3:
-                            new_note = st.text_input("Ghi chú", value=selected.get("note") or "")
-
-                        b1, b2 = st.columns(2)
-                        with b1:
-                            save_edit = st.form_submit_button("💾 Lưu thay đổi", use_container_width=True)
-                        with b2:
-                            do_delete = st.form_submit_button("🗑️ Xóa rule này", use_container_width=True)
-
-                        if save_edit and new_dom.strip():
-                            update_domain_rule(int(selected["id"]), new_dom, new_type, new_note)
-                            st.success(f"Đã cập nhật rule #{selected['id']}.")
-                            st.rerun()
-                        elif do_delete:
-                            delete_domain_rule(int(selected["id"]))
-                            st.success(f"Đã xóa rule #{selected['id']}.")
-                            st.rerun()
-            elif pwd:
-                st.error("Sai mật khẩu Admin.")
+if tab_admin is not None:
+    with tab_admin:
+        render_admin_dashboard(defang_url)
