@@ -5,6 +5,11 @@ from contextlib import contextmanager
 import psycopg
 from psycopg.rows import dict_row
 
+from zoneinfo import ZoneInfo
+
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "postgresql://phishing_user:phishing_pass@localhost:5432/phishing_db",
@@ -110,8 +115,9 @@ def get_scan_history(limit: int = 50) -> list[dict]:
             item["suspicious_signs"] = ", ".join(signs) if signs else "Không có"
         except (TypeError, json.JSONDecodeError):
             item["suspicious_signs"] = str(item["suspicious_signs"] or "Không có")
-        if item.get("scanned_at"):
-            item["scanned_at"] = item["scanned_at"].strftime("%Y-%m-%d %H:%M:%S")
+            if item.get("scanned_at"):
+                item["scanned_at"] = item["scanned_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
         results.append(item)
     return results
 
@@ -162,7 +168,8 @@ def get_feedbacks(limit: int = 100) -> list[dict]:
     for row in rows:
         item = dict(row)
         if item.get("created_at"):
-            item["created_at"] = item["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+            item["created_at"] = item["created_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
         results.append(item)
     return results
 
@@ -207,7 +214,8 @@ def get_domain_rules() -> list[dict]:
     for row in rows:
         item = dict(row)
         if item.get("created_at"):
-            item["created_at"] = item["created_at"].strftime("%Y-%m-%d %H:%M:%S")
+            item["created_at"] = item["created_at"].astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
         results.append(item)
     return results
 
