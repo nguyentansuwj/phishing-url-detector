@@ -19,6 +19,17 @@ from db import (
 from predict import DEFAULT_TRUSTED_DOMAINS
 
 
+def _safe_csv_cell(val) -> str:
+    """Chống Excel Formula Injection khi xuất CSV."""
+    s = str(val) if val is not None else ""
+    return "'" + s if s and s[0] in ("=", "+", "-", "@", "\t", "\r") else s
+
+
+def _to_safe_csv(records: list[dict]) -> bytes:
+    df = pd.DataFrame(records).map(_safe_csv_cell)
+    return df.to_csv(index=False).encode("utf-8-sig")
+
+
 def render_admin_dashboard(defang_fn) -> None:
     st.subheader("🔒 Bảng điều khiển Quản trị viên")
     admin_password = os.getenv("ADMIN_PASSWORD", "")
@@ -58,10 +69,9 @@ def render_admin_dashboard(defang_fn) -> None:
     c_exp, c_del = st.columns(2)
     with c_exp:
         if all_hist:
-            csv_hist = pd.DataFrame(all_hist).to_csv(index=False).encode("utf-8-sig")
             st.download_button(
                 "📥 Xuất lịch sử quét (CSV)",
-                data=csv_hist,
+                data=_to_safe_csv(all_hist),
                 file_name="scan_history.csv",
                 mime="text/csv",
                 use_container_width=True,
@@ -92,10 +102,9 @@ def render_admin_dashboard(defang_fn) -> None:
         df_fb["url"] = df_fb["url"].apply(defang_fn)
         st.dataframe(df_fb, use_container_width=True, hide_index=True)
 
-        csv_fb = pd.DataFrame(fbs).to_csv(index=False).encode("utf-8-sig")
         st.download_button(
             "📥 Xuất Feedback (CSV để train lại model)",
-            data=csv_fb,
+            data=_to_safe_csv(fbs),
             file_name="user_feedbacks.csv",
             mime="text/csv",
         )

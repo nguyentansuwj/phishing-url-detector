@@ -4,11 +4,94 @@ from urllib.parse import urlsplit
 import joblib
 import pandas as pd
 
-from config import MODEL_PATH, MODEL_TEXT_PATH
-from features import BRANDS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
+from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
+from features import BRANDS, FREE_HOSTS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
 
-# Chỉ dùng để nạp 1 lần vào DB từ giao diện Admin (không hardcode trong luồng dự đoán)
+# Chỉ dùng để nạp 1 lần vào DB từ giao diện Admin
 DEFAULT_TRUSTED_DOMAINS = set().union(*BRANDS.values())
+
+BLOCKED_TRUSTED_SUBDOMAINS = {
+    "docs.google.com",
+    "drive.google.com",
+    "script.google.com",
+    "sites.google.com",
+    "translate.google.com",
+    "forms.gle",
+    "github.com",
+    "gist.github.com",
+}
+
+BLOCKED_REDIRECT_PATHS = (
+    ("google.com", "/url"),
+    ("google.com.vn", "/url"),
+    ("google.com", "/amp/"),
+    ("google.com.vn", "/amp/"),
+    ("facebook.com", "/l.php"),
+    ("youtube.com", "/redirect"),
+    ("openai.com", "/redirect"),
+)
+
+
+def is_safe_for_whitelist(url: str, feats: dict) -> bool:
+    """Chặn các kỹ thuật lách Whitelist: NUL, backslash, @, port, redirect, nền tảng tự đăng."""
+    clean_url = url.strip()
+    if "\x00" in clean_url:
+        return False
+    if "\\" in clean_url.split("?", 1)[0].split("#", 1)[0]:
+        return False
+
+    try:
+        p = urlsplit(clean_url if "://" in clean_url else "http://" + clean_url)
+        host = (p.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+
+    if not host:
+        return False
+
+    bare_host = host.removeprefix("www.")
+    path = p.path.lower()
+
+    if (
+        feats["has_at_symbol"]
+        or feats["has_port"]
+        or feats["has_url_in_query"]
+        or feats["has_redirect_param"]
+        or host in BLOCKED_TRUSTED_SUBDOMAINS
+        or bare_host in BLOCKED_TRUSTED_SUBDOMAINS
+        or any(bare_host == h or bare_host.endswith("." + h) for h in FREE_HOSTS)
+    ):
+        return False
+
+    ext = _TLD(bare_host)
+    if not ext.domain or not ext.suffix:
+        return False
+    registered = f"{ext.domain}.{ext.suffix}".lower()
+
+    if any(registered == dom and path.startswith(prefix) for dom, prefix in BLOCKED_REDIRECT_PATHS):
+        return False
+
+    return True
+
+
+def get_suspicious_signs(r: dict, f: dict) -> list[str]:
+    """Hàm dùng chung cho cả app.py và api.py."""
+    signs = []
+    if r.get("fake_brand") or f["is_typosquatting"]:
+        signs.append("Giả mạo thương hiệu / Typosquat")
+    if f["has_ip_address"]:
+        signs.append("Dùng địa chỉ IP")
+    if f["is_shortened_url"]:
+        signs.append("Link rút gọn")
+    if f["has_suspicious_tld"]:
+        signs.append("Đuôi miền rủi ro")
+    if f["has_suspicious_word"]:
+        signs.append(f"Từ khóa nhạy cảm ({f['num_suspicious_words']})")
+    if f["is_free_hosting"]:
+        signs.append("Hosting miễn phí")
+    if r.get("is_gambling"):
+        signs.append("Dấu hiệu cờ bạc")
+    return signs
 
 
 def predict_url(
@@ -18,12 +101,12 @@ def predict_url(
     custom_whitelist: set[str] | None = None,
     custom_blacklist: set[str] | None = None,
 ) -> dict:
-    clean_url = url.strip()
+    clean_url = url.replace("\x00", "").strip()
     feats = extract_features(clean_url)
     gambling = is_gambling_url(clean_url)
 
     try:
-        host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower()
+        host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower().rstrip(".")
     except ValueError:
         host = ""
     ext = _TLD(host)
@@ -43,8 +126,12 @@ def predict_url(
             "features": feats,
         }
 
-    # Lớp 1: Whitelist động từ Admin
-    if custom_whitelist and (host in custom_whitelist or registered in custom_whitelist):
+    # Lớp 1: Whitelist động từ Admin + BẮT BUỘC qua kiểm tra an toàn
+    if (
+        custom_whitelist
+        and (host in custom_whitelist or registered in custom_whitelist)
+        and is_safe_for_whitelist(clean_url, feats)
+    ):
         return {
             "url": clean_url,
             "level": "safe",
@@ -57,12 +144,12 @@ def predict_url(
             "features": feats,
         }
 
-    # Kiểm tra giả mạo thương hiệu theo token (tránh pineappleshop chứa apple)
-    host_tokens = set(re.split(r"[.\-_]", host))
-    same_name = ext.domain in BRANDS and not feats["has_suspicious_tld"]
-    fake_brand = feats["is_typosquatting"] or (
-        not same_name and bool(host_tokens & BRANDS.keys())
-    )
+    # Kiểm tra giả mạo thương hiệu theo token trên subdomain + domain
+    non_suffix_host = ".".join(part for part in (ext.subdomain, ext.domain) if part)
+    host_tokens = set(re.split(r"[.\-_]", non_suffix_host))
+    matched_brands = host_tokens & BRANDS.keys()
+    brand_spoof = any(registered not in BRANDS[b] for b in matched_brands)
+    fake_brand = bool(feats["is_typosquatting"] or brand_spoof)
 
     # Lớp 2: Dự đoán bằng RF, N-gram hoặc trung bình cả hai
     p_rf = None
@@ -86,13 +173,13 @@ def predict_url(
 
     p_safe = round(100.0 - p_mal, 2)
 
-    if p_mal >= 70.0:
+    if p_mal >= DANGER_THRESHOLD * 100:
         level, label = "danger", "Độc hại (Rủi ro cao)"
     elif fake_brand:
         level, label = "danger", "Nghi giả mạo thương hiệu"
     elif gambling:
         level, label = "warning", "Cảnh báo cờ bạc / cá độ trực tuyến"
-    elif p_mal >= 40.0:
+    elif p_mal >= WARNING_THRESHOLD * 100:
         level, label = "warning", "Nghi ngờ / Cần thận trọng"
     else:
         level, label = "safe", "An toàn"
@@ -105,7 +192,7 @@ def predict_url(
         "confidence_malicious": p_mal,
         "is_trusted": False,
         "is_gambling": gambling,
-        "fake_brand": bool(fake_brand),
+        "fake_brand": fake_brand,
         "features": feats,
     }
 

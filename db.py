@@ -1,6 +1,7 @@
 import json
 import os
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -25,6 +26,24 @@ def get_conn():
         raise
     finally:
         conn.close()
+
+
+def _format_vn_time(dt) -> str:
+    if not dt:
+        return ""
+    return dt.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _normalize_domain(raw: str) -> str:
+    text = raw.replace("\x00", "").strip().lower()
+    if not text:
+        return ""
+    if "://" in text or "/" in text:
+        try:
+            text = (urlsplit(text if "://" in text else "http://" + text).hostname or "").lower()
+        except ValueError:
+            return ""
+    return text.rstrip(".").removeprefix("www.")
 
 
 def init_db() -> None:
@@ -69,12 +88,6 @@ def init_db() -> None:
             )
 
 
-def _format_vn_time(dt) -> str:
-    if not dt:
-        return ""
-    return dt.astimezone(VN_TZ).strftime("%Y-%m-%d %H:%M:%S")
-
-
 def log_scan(
     url: str,
     result_label: str,
@@ -91,7 +104,7 @@ def log_scan(
                 VALUES (%s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
-                (url, result_label, level, float(risk_score), signs_json),
+                (url.replace("\x00", ""), result_label, level, float(risk_score), signs_json),
             )
             return int(cur.fetchone()["id"])
 
@@ -136,6 +149,10 @@ def save_feedback(
     note: str = "",
     scan_log_id: int | None = None,
 ) -> int:
+    clean_url = url.replace("\x00", "").strip()[:2000]
+    clean_pred = predicted_label.replace("\x00", "").strip()[:200]
+    clean_exp = user_expected_label.replace("\x00", "").strip()[:200]
+    clean_note = note.replace("\x00", "").strip()[:500]
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -144,7 +161,7 @@ def save_feedback(
                 VALUES (%s, %s, %s, %s, %s)
                 RETURNING id;
                 """,
-                (scan_log_id, url, predicted_label, user_expected_label, note.strip()),
+                (scan_log_id, clean_url, clean_pred, clean_exp, clean_note),
             )
             return int(cur.fetchone()["id"])
 
@@ -175,7 +192,7 @@ def delete_feedback(feedback_id: int) -> None:
 
 
 def add_domain_rule(domain: str, rule_type: str, note: str = "") -> None:
-    clean_domain = domain.strip().lower().removeprefix("www.")
+    clean_domain = _normalize_domain(domain)
     if not clean_domain:
         return
     with get_conn() as conn:
@@ -188,12 +205,12 @@ def add_domain_rule(domain: str, rule_type: str, note: str = "") -> None:
                 SET rule_type = EXCLUDED.rule_type,
                     note = EXCLUDED.note;
                 """,
-                (clean_domain, rule_type, note.strip()),
+                (clean_domain, rule_type, note.replace("\x00", "").strip()[:300]),
             )
 
 
 def update_domain_rule(rule_id: int, domain: str, rule_type: str, note: str = "") -> None:
-    clean_domain = domain.strip().lower().removeprefix("www.")
+    clean_domain = _normalize_domain(domain)
     if not clean_domain:
         return
     with get_conn() as conn:
@@ -206,7 +223,7 @@ def update_domain_rule(rule_id: int, domain: str, rule_type: str, note: str = ""
                     note = %s
                 WHERE id = %s;
                 """,
-                (clean_domain, rule_type, note.strip(), int(rule_id)),
+                (clean_domain, rule_type, note.replace("\x00", "").strip()[:300], int(rule_id)),
             )
 
 
@@ -227,6 +244,14 @@ def get_domain_rules() -> list[dict]:
     ]
 
 
+def get_rule_sets() -> tuple[set[str], set[str]]:
+    """Trả về (whitelist_set, blacklist_set) dùng chung cho cả app.py và api.py."""
+    rules = get_domain_rules()
+    wl = {x["domain"] for x in rules if x["rule_type"] == "whitelist"}
+    bl = {x["domain"] for x in rules if x["rule_type"] == "blacklist"}
+    return wl, bl
+
+
 def delete_domain_rule(rule_id: int) -> None:
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -244,7 +269,7 @@ def seed_default_rules(
     with get_conn() as conn:
         with conn.cursor() as cur:
             for d in sorted(domains):
-                clean = d.strip().lower().removeprefix("www.")
+                clean = _normalize_domain(d)
                 if not clean:
                     continue
                 cur.execute(

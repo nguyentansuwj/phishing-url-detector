@@ -7,9 +7,9 @@ import streamlit as st
 
 from admin_view import render_admin_dashboard
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from db import get_domain_rules, get_scan_history, init_db, log_scan, save_feedback
+from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
 from features import _TLD, parse_ip
-from predict import predict_url
+from predict import get_suspicious_signs, predict_url
 
 st.set_page_config(
     page_title="Phishing URL Detector",
@@ -27,37 +27,17 @@ def defang_url(url: str) -> str:
     )
 
 
-init_db()
-
-
 def is_valid_url(u: str) -> bool:
+    if "\x00" in u or any(c in u for c in " <>"):
+        return False
     try:
         host = urllib.parse.urlsplit(u if "://" in u else "http://" + u).hostname or ""
     except ValueError:
         return False
-    if any(c in u for c in " <>"):
-        return False
     return "." in host or parse_ip(host) is not None
 
 
-def get_suspicious_signs(r: dict, f: dict) -> list[str]:
-    signs = []
-    if r.get("fake_brand") or f["is_typosquatting"]:
-        signs.append("Giả mạo thương hiệu / Typosquat")
-    if f["has_ip_address"]:
-        signs.append("Dùng địa chỉ IP")
-    if f["is_shortened_url"]:
-        signs.append("Link rút gọn")
-    if f["has_suspicious_tld"]:
-        signs.append("Đuôi miền rủi ro")
-    if f["has_suspicious_word"]:
-        signs.append(f"Từ khóa nhạy cảm ({f['num_suspicious_words']})")
-    if f["is_free_hosting"]:
-        signs.append("Hosting miễn phí")
-    if r.get("is_gambling"):
-        signs.append("Dấu hiệu cờ bạc")
-    return signs
-
+init_db()
 
 st.markdown(
     """
@@ -134,9 +114,7 @@ if submitted:
     elif not is_valid_url(user_url.strip()):
         st.warning("Đường link không hợp lệ, vui lòng kiểm tra lại.")
     else:
-        rules = get_domain_rules()
-        custom_wl = {x["domain"] for x in rules if x["rule_type"] == "whitelist"}
-        custom_bl = {x["domain"] for x in rules if x["rule_type"] == "blacklist"}
+        custom_wl, custom_bl = get_rule_sets()
         r = predict_url(
             user_url,
             model,
