@@ -78,7 +78,7 @@ GAMBLING_WORDS = (
     "xo-so", "casino", "slot", "poker", "baccarat", "sicbo",
     "88bet", "789bet", "hi88", "jun88", "new88", "shbet", "fb88",
     "w88", "m88", "fun88", "188bet", "1xbet", "bet88", "win88",
-    "sunwin", "go88", "hitclub", "b52club", "rikvip" "bty", "8xbet", "cubet",
+    "sunwin", "go88", "hitclub", "b52club", "rikvip", "bty", "8xbet", "cubet",
 )
 
 # Các từ ngắn dễ trùng chuỗi con -> chỉ khớp nguyên từ (token)

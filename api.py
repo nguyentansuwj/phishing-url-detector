@@ -2,21 +2,25 @@ from typing import Optional
 
 import joblib
 from fastapi import FastAPI, HTTPException
+from psycopg.errors import ForeignKeyViolation
 from pydantic import BaseModel, Field
 
 from config import MODEL_PATH, MODEL_TEXT_PATH
-from db import get_scan_history, init_db, log_scan, save_feedback
-from predict import predict_url
+from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
+from predict import get_suspicious_signs, predict_url
 
 app = FastAPI(title="Phishing URL Detector API", version="1.0.0")
 
 init_db()
 
-if not MODEL_PATH.exists():
-    raise RuntimeError(f"Không tìm thấy mô hình tại {MODEL_PATH}. Hãy chạy train.py trước.")
-
-model = joblib.load(MODEL_PATH)
+model = joblib.load(MODEL_PATH) if MODEL_PATH.exists() else None
 text_model = joblib.load(MODEL_TEXT_PATH) if MODEL_TEXT_PATH.exists() else None
+
+if model is None and text_model is None:
+    raise RuntimeError(
+        "Không tìm thấy mô hình (model.joblib hoặc model_text.joblib). "
+        "Hãy chạy train.py trước."
+    )
 
 
 class PredictRequest(BaseModel):
@@ -25,29 +29,10 @@ class PredictRequest(BaseModel):
 
 class FeedbackRequest(BaseModel):
     url: str = Field(..., min_length=1, max_length=2000)
-    predicted_label: str
-    user_expected_label: str
+    predicted_label: str = Field(..., min_length=1, max_length=200)
+    user_expected_label: str = Field(..., min_length=1, max_length=200)
     note: str = Field(default="", max_length=300)
     scan_log_id: Optional[int] = None
-
-
-def _get_suspicious_signs(r: dict, f: dict) -> list[str]:
-    signs = []
-    if r.get("fake_brand") or f["is_typosquatting"]:
-        signs.append("Giả mạo thương hiệu / Typosquat")
-    if f["has_ip_address"]:
-        signs.append("Dùng địa chỉ IP")
-    if f["is_shortened_url"]:
-        signs.append("Link rút gọn")
-    if f["has_suspicious_tld"]:
-        signs.append("Đuôi miền rủi ro")
-    if f["has_suspicious_word"]:
-        signs.append(f"Từ khóa nhạy cảm ({f['num_suspicious_words']})")
-    if f["is_free_hosting"]:
-        signs.append("Hosting miễn phí")
-    if r.get("is_gambling"):
-        signs.append("Dấu hiệu cờ bạc")
-    return signs
 
 
 @app.get("/health")
@@ -58,10 +43,18 @@ def health():
 @app.post("/predict")
 def predict(req: PredictRequest):
     url = req.url.strip()
-    if not url or any(c in url for c in " <>"):
+    if not url or "\x00" in url or any(c in url for c in " <>"):
         raise HTTPException(status_code=400, detail="URL không hợp lệ.")
-    r = predict_url(url, model, text_model)
-    signs = _get_suspicious_signs(r, r["features"])
+
+    custom_wl, custom_bl = get_rule_sets()
+    r = predict_url(
+        url,
+        model,
+        text_model,
+        custom_whitelist=custom_wl,
+        custom_blacklist=custom_bl,
+    )
+    signs = get_suspicious_signs(r, r["features"])
     scan_id = log_scan(
         url=r["url"],
         result_label=r["label"],
@@ -81,11 +74,16 @@ def history(limit: int = 50):
 
 @app.post("/feedback")
 def feedback(req: FeedbackRequest):
-    fb_id = save_feedback(
-        url=req.url,
-        predicted_label=req.predicted_label,
-        user_expected_label=req.user_expected_label,
-        note=req.note,
-        scan_log_id=req.scan_log_id,
-    )
+    if "\x00" in req.url or "\x00" in req.predicted_label or "\x00" in req.user_expected_label:
+        raise HTTPException(status_code=400, detail="Dữ liệu chứa ký tự không hợp lệ.")
+    try:
+        fb_id = save_feedback(
+            url=req.url,
+            predicted_label=req.predicted_label,
+            user_expected_label=req.user_expected_label,
+            note=req.note,
+            scan_log_id=req.scan_log_id,
+        )
+    except ForeignKeyViolation:
+        raise HTTPException(status_code=400, detail="scan_log_id không tồn tại.")
     return {"id": fb_id, "status": "saved"}
