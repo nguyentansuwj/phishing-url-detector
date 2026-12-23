@@ -9,6 +9,7 @@ import intel
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
 from features import (
     BRANDS,
+    DOMAIN_RULES,
     FREE_HOSTS,
     SUBDOMAIN_BRAND_ALLOWLIST,
     _TLD,
@@ -18,38 +19,15 @@ from features import (
 )
 
 # Chỉ dùng để nạp 1 lần vào DB từ giao diện Admin
-DEFAULT_TRUSTED_DOMAINS = set().union(*BRANDS.values())
+DEFAULT_TRUSTED_DOMAINS = set().union(*BRANDS.values()) if BRANDS else set()
 
-BLOCKED_TRUSTED_SUBDOMAINS = {
-    "docs.google.com",
-    "drive.google.com",
-    "script.google.com",
-    "sites.google.com",
-    "translate.google.com",
-    "forms.gle",
-    "github.com",
-    "gist.github.com",
-}
-
-# Các nền tảng ai cũng có thể đăng nội dung trực tiếp trên tên miền gốc -> không tin tuyệt đối qua Whitelist
-BLOCKED_WHITELIST_DOMAINS = {
-    "github.com", "gist.github.com", "githubusercontent.com", "gitlab.com",
-    "dropbox.com", "amazonaws.com", "windows.net", "azurewebsites.net",
-    "cloudfront.net", "notion.site", "notion.so", "sharepoint.com",
-    "discord.com", "discordapp.com", "t.me", "telegram.me",
-    "medium.com", "wordpress.com", "onrender.com", "herokuapp.com",
-    "googleapis.com", "forms.office.com", "live.com", "mediafire.com",
-}
-
-BLOCKED_REDIRECT_PATHS = (
-    ("google.com", "/url"),
-    ("google.com.vn", "/url"),
-    ("google.com", "/amp/"),
-    ("google.com.vn", "/amp/"),
-    ("facebook.com", "/l.php"),
-    ("youtube.com", "/redirect"),
-    ("openai.com", "/redirect"),
+BLOCKED_TRUSTED_SUBDOMAINS = set(DOMAIN_RULES.get("blocked_trusted_subdomains", []))
+BLOCKED_WHITELIST_DOMAINS = set(DOMAIN_RULES.get("blocked_whitelist_domains", []))
+BLOCKED_REDIRECT_PATHS = tuple(
+    tuple(item) for item in DOMAIN_RULES.get("blocked_redirect_paths", [])
 )
+USER_CONTENT_DOMAINS = set(DOMAIN_RULES.get("user_content_domains", []))
+NOT_FOUND_LABEL = "Chưa phát hiện dấu hiệu nguy hiểm"
 
 
 def is_safe_for_whitelist(url: str, feats: dict) -> bool:
@@ -95,16 +73,6 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
         return False
 
     return True
-
-
-# Nơi người ngoài đăng được nội dung: không hạ mức cảnh báo dù tên miền phổ biến
-USER_CONTENT_DOMAINS = {
-    "google.com", "github.com", "githubusercontent.com", "gitlab.com", "dropbox.com", "amazonaws.com",
-    "windows.net", "azurewebsites.net", "cloudfront.net", "notion.site", "notion.so", "sharepoint.com",
-    "discord.com", "discordapp.com", "t.me", "telegram.me", "facebook.com", "medium.com", "wordpress.com",
-    "onrender.com", "herokuapp.com", "googleapis.com", "forms.office.com", "live.com", "mediafire.com",
-}
-NOT_FOUND_LABEL = "Chưa phát hiện dấu hiệu nguy hiểm"
 
 
 def _can_downgrade(url: str, host: str, registered: str, feats: dict) -> bool:

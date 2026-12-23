@@ -1,7 +1,9 @@
 import ipaddress
+import json
 import math
 import re
 from collections import Counter
+from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import tldextract
@@ -27,47 +29,20 @@ SUSPICIOUS_TLDS = set(
     "cc xyz tk top gq ml cf ga ru pw work click zip mov buzz icu vip shop".split()
 )
 
-# Thương hiệu -> tập tên miền chính thức (đồng thời dùng làm Whitelist trong predict.py)
-BRANDS = {
-    "paypal": {"paypal.com", "paypal.me"},
-    "apple": {"apple.com", "apple.com.cn", "icloud.com"},
-    "google": {"google.com", "google.com.vn", "google.co.uk", "google.co.jp", "youtube.com"},
-    "facebook": {"facebook.com"},
-    "microsoft": {"microsoft.com"},
-    "vietcombank": {"vietcombank.com.vn"},
-    "vcb": {"vietcombank.com.vn"},
-    "techcombank": {"techcombank.com", "techcombank.com.vn"},
-    "bidv": {"bidv.com.vn"},
-    "agribank": {"agribank.com.vn"},
-    "mbbank": {"mbbank.com.vn"},
-    "acb": {"acb.com.vn"},
-    "vpbank": {"vpbank.com.vn"},
-    "tpbank": {"tpb.vn"},
-    "sacombank": {"sacombank.com.vn"},
-    "vib": {"vib.com.vn"},
-    "hdbank": {"hdbank.com.vn"},
-    "shb": {"shb.com.vn"},
-    "ocb": {"ocb.com.vn"},
-    "momo": {"momo.vn"},
-    "zalopay": {"zalopay.vn"},
-    "vnpay": {"vnpay.vn"},
-    "shopee": {"shopee.vn"},
-    "zalo": {"zalo.me", "zalo.vn", "zalo.chat"},
-    "github": {"github.com"},
-    "claude": {"claude.ai"},
-    "chatgpt": {"chatgpt.com"},
-    "openai": {"openai.com"},
-    "youtube": {"youtube.com"},
-    "vtc": {"vtc.vn", "vtcgame.vn"},
-    "vng": {"vng.com.vn", "vnggames.com", "zing.vn"},
-    "garena": {"garena.vn", "garena.com"},
-}
+# Đọc toàn bộ danh sách tên miền từ domain_rules.json
+_RULES_PATH = Path(__file__).resolve().parent / "domain_rules.json"
 
-# Các nền tảng hỏi đáp/cộng đồng lớn: subdomain là tên sản phẩm/thương hiệu hợp lệ
-SUBDOMAIN_BRAND_ALLOWLIST = {
-    "stackexchange.com", "stackoverflow.com", "reddit.com",
-    "wikipedia.org", "fandom.com", "github.com", "gitlab.com",
-}
+
+def _load_domain_rules() -> dict:
+    if _RULES_PATH.exists():
+        with open(_RULES_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+DOMAIN_RULES = _load_domain_rules()
+BRANDS = {k: set(v) for k, v in DOMAIN_RULES.get("brands", {}).items()}
+SUBDOMAIN_BRAND_ALLOWLIST = set(DOMAIN_RULES.get("subdomain_brand_allowlist", []))
 
 RISKY_EXT = (
     ".exe", ".apk", ".scr", ".bat", ".msi", ".js", ".vbs", ".jar", ".zip", ".rar", ".iso"
