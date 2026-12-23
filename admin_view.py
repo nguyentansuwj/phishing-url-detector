@@ -4,6 +4,8 @@ import os
 import pandas as pd
 import streamlit as st
 
+import ratelimit
+from client_ip import client_ip
 from db import (
     add_domain_rule,
     clear_scan_history,
@@ -15,8 +17,8 @@ from db import (
     get_scan_history,
     get_scan_stats,
     seed_default_rules,
-    update_domain_rule,
     set_feedback_status,
+    update_domain_rule,
 )
 from predict import DEFAULT_TRUSTED_DOMAINS
 
@@ -40,11 +42,22 @@ def render_admin_dashboard(defang_fn) -> None:
         st.info("Cần đặt `ADMIN_PASSWORD` dài ít nhất 12 ký tự trên server.")
         return
 
+    ip = client_ip()
+    fail_key = f"admin_fail:{ip}"
+
+    if ratelimit.blocked(fail_key, limit=5, window=900):
+        st.error("Bạn đã nhập sai mật khẩu quá 5 lần. Vui lòng thử lại sau 15 phút.")
+        return
+
     pwd = st.text_input("Nhập mật khẩu Admin", type="password", key="admin_pwd")
     if not pwd:
         return
     if not hmac.compare_digest(pwd, admin_password):
-        st.error("Sai mật khẩu Admin.")
+        ratelimit.record(fail_key)
+        if ratelimit.blocked(fail_key, limit=5, window=900):
+            st.error("Nhập sai mật khẩu quá 5 lần. Đã tạm khóa trong 15 phút.")
+        else:
+            st.error("Sai mật khẩu Admin.")
         return
 
     st.markdown(

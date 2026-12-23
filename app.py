@@ -1,15 +1,16 @@
 import html
+import time
 import urllib.parse
 
 import joblib
 import pandas as pd
 import streamlit as st
-import time
 
-from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback, was_recently_scanned
+import ratelimit
 from admin_view import render_admin_dashboard
+from client_ip import client_ip
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback
+from db import get_rule_sets, get_scan_history, init_db, log_scan, save_feedback, was_recently_scanned
 from features import _TLD, parse_ip
 from predict import get_suspicious_signs, predict_url
 
@@ -113,9 +114,12 @@ st.write("")
 if submitted:
     now = time.time()
     last_ts = st.session_state.get("last_submit_ts", 0.0)
+    ip = client_ip()
 
     if now - last_ts < 3.0:
         st.warning("Bạn thao tác quá nhanh, vui lòng đợi 3 giây rồi thử lại.")
+    elif not ratelimit.allow(f"web_scan:{ip}", limit=20, window=60):
+        st.warning("Bạn đã quét quá 20 lần/phút. Vui lòng chờ một lát rồi thử lại.")
     elif not user_url.strip():
         st.warning("Vui lòng nhập một đường link (URL) để kiểm tra.")
     elif not is_valid_url(user_url.strip()):
@@ -278,14 +282,18 @@ with tab_scan:
                 )
                 note = st.text_input("Ghi chú thêm (không bắt buộc)", max_chars=300)
                 if st.form_submit_button("Gửi phản hồi"):
-                    save_feedback(
-                        url=r["url"],
-                        predicted_label=r["label"],
-                        user_expected_label=expected,
-                        note=note,
-                        scan_log_id=scan_id,
-                    )
-                    st.success("Đã ghi nhận phản hồi của bạn vào hệ thống!")
+                    ip = client_ip()
+                    if not ratelimit.allow(f"web_feedback:{ip}", limit=5, window=60):
+                        st.warning("Bạn đã gửi phản hồi quá nhanh (tối đa 5 lần/phút). Vui lòng thử lại sau.")
+                    else:
+                        save_feedback(
+                            url=r["url"],
+                            predicted_label=r["label"],
+                            user_expected_label=expected,
+                            note=note,
+                            scan_log_id=scan_id,
+                        )
+                        st.success("Đã ghi nhận phản hồi của bạn vào hệ thống!")
 
         st.markdown("#### 🔎 Kiểm tra thêm trên bên thứ ba")
         encoded = urllib.parse.quote(r["url"], safe="")
