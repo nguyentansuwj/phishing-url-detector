@@ -7,7 +7,15 @@ import pandas as pd
 
 import intel
 from config import DANGER_THRESHOLD, MODEL_PATH, MODEL_TEXT_PATH, WARNING_THRESHOLD
-from features import BRANDS, FREE_HOSTS, _TLD, extract_features, is_gambling_url, strip_scheme_and_www
+from features import (
+    BRANDS,
+    FREE_HOSTS,
+    SUBDOMAIN_BRAND_ALLOWLIST,
+    _TLD,
+    extract_features,
+    is_gambling_url,
+    strip_scheme_and_www,
+)
 
 # Chỉ dùng để nạp 1 lần vào DB từ giao diện Admin
 DEFAULT_TRUSTED_DOMAINS = set().union(*BRANDS.values())
@@ -21,6 +29,16 @@ BLOCKED_TRUSTED_SUBDOMAINS = {
     "forms.gle",
     "github.com",
     "gist.github.com",
+}
+
+# Các nền tảng ai cũng có thể đăng nội dung trực tiếp trên tên miền gốc -> không tin tuyệt đối qua Whitelist
+BLOCKED_WHITELIST_DOMAINS = {
+    "github.com", "gist.github.com", "githubusercontent.com", "gitlab.com",
+    "dropbox.com", "amazonaws.com", "windows.net", "azurewebsites.net",
+    "cloudfront.net", "notion.site", "notion.so", "sharepoint.com",
+    "discord.com", "discordapp.com", "t.me", "telegram.me",
+    "medium.com", "wordpress.com", "onrender.com", "herokuapp.com",
+    "googleapis.com", "forms.office.com", "live.com", "mediafire.com",
 }
 
 BLOCKED_REDIRECT_PATHS = (
@@ -69,6 +87,9 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
     if not ext.domain or not ext.suffix:
         return False
     registered = f"{ext.domain}.{ext.suffix}".lower()
+
+    if registered in BLOCKED_WHITELIST_DOMAINS or bare_host in BLOCKED_WHITELIST_DOMAINS:
+        return False
 
     if any(registered == dom and path.startswith(prefix.rstrip("/") + "/") for dom, prefix in BLOCKED_REDIRECT_PATHS):
         return False
@@ -184,7 +205,10 @@ def predict_url(
         }
 
     # Kiểm tra giả mạo thương hiệu theo token trên subdomain + domain
-    non_suffix_host = ".".join(part for part in (ext.subdomain, ext.domain) if part)
+    if registered in SUBDOMAIN_BRAND_ALLOWLIST:
+        non_suffix_host = ext.domain
+    else:
+        non_suffix_host = ".".join(part for part in (ext.subdomain, ext.domain) if part)
     host_tokens = set(re.split(r"[.\-_]", non_suffix_host))
     matched_brands = host_tokens & BRANDS.keys()
     brand_spoof = any(registered not in BRANDS[b] for b in matched_brands)

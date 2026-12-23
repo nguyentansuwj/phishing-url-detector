@@ -29,9 +29,9 @@ SUSPICIOUS_TLDS = set(
 
 # Thương hiệu -> tập tên miền chính thức (đồng thời dùng làm Whitelist trong predict.py)
 BRANDS = {
-    "paypal": {"paypal.com"},
-    "apple": {"apple.com"},
-    "google": {"google.com", "google.com.vn"},
+    "paypal": {"paypal.com", "paypal.me"},
+    "apple": {"apple.com", "apple.com.cn", "icloud.com"},
+    "google": {"google.com", "google.com.vn", "google.co.uk", "google.co.jp", "youtube.com"},
     "facebook": {"facebook.com"},
     "microsoft": {"microsoft.com"},
     "vietcombank": {"vietcombank.com.vn"},
@@ -52,7 +52,7 @@ BRANDS = {
     "zalopay": {"zalopay.vn"},
     "vnpay": {"vnpay.vn"},
     "shopee": {"shopee.vn"},
-    "zalo": {"zalo.me"},
+    "zalo": {"zalo.me", "zalo.vn", "zalo.chat"},
     "github": {"github.com"},
     "claude": {"claude.ai"},
     "chatgpt": {"chatgpt.com"},
@@ -61,7 +61,12 @@ BRANDS = {
     "vtc": {"vtc.vn", "vtcgame.vn"},
     "vng": {"vng.com.vn", "vnggames.com", "zing.vn"},
     "garena": {"garena.vn", "garena.com"},
+}
 
+# Các nền tảng hỏi đáp/cộng đồng lớn: subdomain là tên sản phẩm/thương hiệu hợp lệ
+SUBDOMAIN_BRAND_ALLOWLIST = {
+    "stackexchange.com", "stackoverflow.com", "reddit.com",
+    "wikipedia.org", "fandom.com", "github.com", "gitlab.com",
 }
 
 RISKY_EXT = (
@@ -193,6 +198,7 @@ def extract_features(url: str) -> dict:
 
     # Phát hiện giả mạo thương hiệu / typosquatting
     official = any(registered in d for d in BRANDS.values())
+    ignore_brand_in_sub = registered in SUBDOMAIN_BRAND_ALLOWLIST
     brand_in_sub = brand_in_domain = brand_in_path = typosquat = 0
     sub_tokens = set(re.split(r"[\W_]+", subdomain.lower()))
     domain_tokens = set(re.split(r"[\W_]+", domain.lower()))
@@ -208,11 +214,13 @@ def extract_features(url: str) -> dict:
             continue
         # Thương hiệu ngắn (<= 6 ký tự như apple, zalo, momo) dễ trùng chuỗi con -> khớp theo token
         if len(brand) <= 6:
-            brand_in_sub |= brand in sub_tokens
+            if not ignore_brand_in_sub:
+                brand_in_sub |= brand in sub_tokens
             brand_in_domain |= brand in domain_tokens
             brand_in_path |= brand in path_tokens
         else:
-            brand_in_sub |= brand in subdomain.lower()
+            if not ignore_brand_in_sub:
+                brand_in_sub |= brand in subdomain.lower()
             brand_in_domain |= brand in domain.lower()
             brand_in_path |= brand in path
         if not official and len(brand) >= 5:
