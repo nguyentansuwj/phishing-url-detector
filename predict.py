@@ -13,6 +13,7 @@ from features import (
     FREE_HOSTS,
     SUBDOMAIN_BRAND_ALLOWLIST,
     _TLD,
+    detect_bypass_techniques,
     extract_features,
     is_gambling_url,
     strip_scheme_and_www,
@@ -31,11 +32,9 @@ NOT_FOUND_LABEL = "Chưa phát hiện dấu hiệu nguy hiểm"
 
 
 def is_safe_for_whitelist(url: str, feats: dict) -> bool:
-    """Chặn các kỹ thuật lách Whitelist: NUL, backslash, @, port, redirect, nền tảng tự đăng."""
+    """Chặn các kỹ thuật lách Whitelist: NUL, backslash, @, port, redirect, double-encoding, nền tảng tự đăng."""
     clean_url = url.strip()
-    if "\x00" in clean_url:
-        return False
-    if "\\" in clean_url.split("?", 1)[0].split("#", 1)[0]:
+    if detect_bypass_techniques(clean_url, feats):
         return False
 
     try:
@@ -48,14 +47,11 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
         return False
 
     bare_host = host.removeprefix("www.")
-    path = "/" + posixpath.normpath(unquote(p.path)).lstrip("/").lower() + "/"
+    decoded_path = unquote(unquote(p.path)) or "/"
+    path = "/" + posixpath.normpath(decoded_path).lstrip("/").lower() + "/"
 
     if (
-        feats["has_at_symbol"]
-        or feats["has_port"]
-        or feats["has_url_in_query"]
-        or feats["has_redirect_param"]
-        or host in BLOCKED_TRUSTED_SUBDOMAINS
+        host in BLOCKED_TRUSTED_SUBDOMAINS
         or bare_host in BLOCKED_TRUSTED_SUBDOMAINS
         or any(bare_host == h or bare_host.endswith("." + h) for h in FREE_HOSTS)
     ):
@@ -73,6 +69,7 @@ def is_safe_for_whitelist(url: str, feats: dict) -> bool:
         return False
 
     return True
+
 
 
 def _can_downgrade(url: str, host: str, registered: str, feats: dict) -> bool:
@@ -95,6 +92,8 @@ def get_suspicious_signs(r: dict, f: dict) -> list[str]:
         signs.append("Giả mạo thương hiệu / Typosquat")
     if f.get("is_free_host_with_brand"):
         signs.append("Lạm dụng hosting miễn phí giả mạo thương hiệu")
+    for reason in r.get("bypass_reasons", []):
+        signs.append(reason)
     if f["has_ip_address"]:
         signs.append("Dùng địa chỉ IP")
     if f["is_shortened_url"]:
@@ -111,6 +110,7 @@ def get_suspicious_signs(r: dict, f: dict) -> list[str]:
 
 
 
+
 def predict_url(
     url: str,
     model,
@@ -121,6 +121,10 @@ def predict_url(
     clean_url = url.replace("\x00", "").strip()
     feats = extract_features(clean_url)
     gambling = is_gambling_url(clean_url)
+    bypass_reasons = detect_bypass_techniques(url, feats)
+    hard_bypass = any(
+        "chuyển hướng" not in reason.lower() for reason in bypass_reasons
+    )
 
     try:
         host = (urlsplit("http://" + strip_scheme_and_www(clean_url)).hostname or "").lower().rstrip(".")
@@ -215,17 +219,27 @@ def predict_url(
 
     if p_mal >= DANGER_THRESHOLD * 100:
         level, label = "danger", "Độc hại (Rủi ro cao)"
+    elif hard_bypass:
+        level, label = "danger", "Độc hại (Phát hiện kỹ thuật lách luật)"
     elif fake_brand:
         level, label = "danger", "Nghi giả mạo thương hiệu"
     elif gambling:
         level, label = "warning", "Cảnh báo cờ bạc / cá độ trực tuyến"
+    elif bypass_reasons:
+        level, label = "warning", "Nghi ngờ (Tham số chuyển hướng / URL lồng)"
     elif p_mal >= WARNING_THRESHOLD * 100:
         level, label = "warning", "Nghi ngờ / Cần thận trọng"
     else:
         level, label = "safe", NOT_FOUND_LABEL
 
     # Tên miền phổ biến: hạ một mức, chỉ khi cảnh báo đến từ điểm mô hình
-    if level != "safe" and not fake_brand and not gambling and _can_downgrade(clean_url, host, registered, feats):
+    if (
+        level != "safe"
+        and not fake_brand
+        and not gambling
+        and not bypass_reasons
+        and _can_downgrade(clean_url, host, registered, feats)
+    ):
         if level == "danger":
             level, label = "warning", "Cần thận trọng (tên miền phổ biến)"
         else:
@@ -240,8 +254,10 @@ def predict_url(
         "is_trusted": False,
         "is_gambling": gambling,
         "fake_brand": fake_brand,
+        "bypass_reasons": bypass_reasons,
         "features": feats,
     }
+
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ import math
 import re
 from collections import Counter
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import tldextract
 
@@ -301,3 +301,49 @@ def extract_features(url: str) -> dict:
         "is_free_host_with_brand": is_free_host_with_brand,
         "is_brand_cctld_spoof": is_brand_cctld_spoof,
     }
+
+def detect_bypass_techniques(url: str, feats: dict) -> list[str]:
+    """Phát hiện các kỹ thuật lách luật / làm rối URL phổ biến."""
+    reasons = []
+    clean_url = str(url).strip()
+    lower_url = clean_url.lower()
+    raw_head = clean_url.split("?", 1)[0].split("#", 1)[0].lower()
+
+    # 1. NUL byte (thô hoặc URL-encoded %00)
+    if "\x00" in clean_url or "%00" in lower_url:
+        reasons.append("Chứa NUL byte (kỹ thuật cắt chuỗi lách bộ lọc)")
+
+    # 2. Backslash trong host/path (thô hoặc %5c)
+    if "\\" in raw_head or "%5c" in raw_head:
+        reasons.append("Chứa dấu gạch chéo ngược '\\' bất thường trong đường dẫn")
+
+    try:
+        p = urlsplit(clean_url if "://" in clean_url else "http://" + clean_url)
+    except ValueError:
+        reasons.append("Cấu trúc URL không hợp lệ / cố tình làm rối parser")
+        return reasons
+
+    # 3. Ký tự '@' (userinfo trick: https://google.com@evil.com)
+    if feats.get("has_at_symbol") or p.username is not None or p.password is not None:
+        reasons.append("Chứa ký tự '@' (che giấu tên miền thật)")
+
+    # 4. Double-encoding / path traversal trong path (%252f, %252e%252e)
+    decoded_once = unquote(p.path)
+    decoded_twice = unquote(decoded_once)
+    if decoded_once != decoded_twice and any(x in decoded_twice for x in ("/", "\\", "..")):
+        reasons.append("Mã hóa URL nhiều lớp (double-encoding) đáng ngờ")
+
+    # 5. Open redirect hoặc lồng URL khác trong query
+    if feats.get("has_url_in_query") or feats.get("has_redirect_param"):
+        reasons.append("Chứa tham số chuyển hướng / lồng URL khác trong query")
+
+    # 6. Cổng (port) bất thường khác 80 / 443
+    try:
+        port = p.port
+    except ValueError:
+        reasons.append("Giá trị cổng (port) không hợp lệ")
+        port = None
+    if port is not None and port not in (80, 443):
+        reasons.append(f"Sử dụng cổng mạng bất thường (:{port})")
+
+    return reasons
