@@ -91,8 +91,10 @@ def _can_downgrade(url: str, host: str, registered: str, feats: dict) -> bool:
 def get_suspicious_signs(r: dict, f: dict) -> list[str]:
     """Hàm dùng chung cho cả app.py và api.py."""
     signs = []
-    if r.get("fake_brand") or f["is_typosquatting"]:
+    if r.get("fake_brand") or f["is_typosquatting"] or f.get("is_brand_cctld_spoof"):
         signs.append("Giả mạo thương hiệu / Typosquat")
+    if f.get("is_free_host_with_brand"):
+        signs.append("Lạm dụng hosting miễn phí giả mạo thương hiệu")
     if f["has_ip_address"]:
         signs.append("Dùng địa chỉ IP")
     if f["is_shortened_url"]:
@@ -106,6 +108,7 @@ def get_suspicious_signs(r: dict, f: dict) -> list[str]:
     if r.get("is_gambling"):
         signs.append("Dấu hiệu cờ bạc")
     return signs
+
 
 
 def predict_url(
@@ -180,7 +183,13 @@ def predict_url(
     host_tokens = set(re.split(r"[.\-_]", non_suffix_host))
     matched_brands = host_tokens & BRANDS.keys()
     brand_spoof = any(registered not in BRANDS[b] for b in matched_brands)
-    fake_brand = bool(feats["is_typosquatting"] or brand_spoof)
+    fake_brand = bool(
+        feats["is_typosquatting"]
+        or brand_spoof
+        or feats.get("is_brand_cctld_spoof")
+        or feats.get("is_free_host_with_brand")
+    )
+
 
     # Lớp 2: Dự đoán bằng RF, N-gram hoặc trung bình cả hai
     p_rf = None
