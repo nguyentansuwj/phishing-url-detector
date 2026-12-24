@@ -27,28 +27,29 @@ Huấn luyện trên tập dữ liệu đã làm sạch gồm **717,388 URL** (k
 
 | Mô hình | Accuracy | Precision (Malicious) | Recall (Malicious) | F1-Score (Malicious) | ROC-AUC / PR-AUC |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| Random Forest (45 đặc trưng) | 0.75 | 0.81 | 0.42 | 0.56 | 0.8319 / 0.7702 |
+| Random Forest (45 đặc trưng) | 0.75 | 0.81 | 0.43 | 0.56 | 0.8334 / 0.7675 |
 | TF-IDF + Logistic Regression | 0.83 | 0.77 | 0.79 | 0.78 | 0.9081 / 0.8579 |
-| **Ensemble (RF + TF-IDF LR)** | **0.83** | **0.80** | **0.72** | **0.76** | **0.9148 / 0.8689** |
+| **Ensemble (RF + TF-IDF LR)** | **0.83** | **0.81** | **0.72** | **0.76** | **0.9141 / 0.8658** |
 
 ### Đánh giá theo ngưỡng của Ensemble (RF + TF-IDF)
 
 | Ngưỡng | Precision | Recall | Báo nhầm (FPR) |
 | :---: | :---: | :---: | :---: |
-| **0.70** | **0.9267** | 0.4106 | **1.93%** |
-| **0.50** | 0.8044 | 0.7201 | 10.38% |
-| **0.40** | 0.7569 | 0.8322 | 15.84% |
-| **0.30** | 0.6796 | 0.9122 | 25.50% |
+| **0.70** | **0.9199** | 0.4126 | **2.13%** |
+| **0.50** | 0.8050 | 0.7246 | 10.40% |
+| **0.40** | 0.7563 | 0.8325 | 15.91% |
+| **0.30** | 0.6793 | 0.9133 | 25.56% |
 
 ### Đánh giá trên các tập kiểm thử độc lập (Holdout)
 
 - **`data/holdout_new.csv` (1,000 URL độc hại):**
-  - Cảnh báo (nghi ngờ + độc hại): **88.4%** *(tăng từ 87.5%)*
-  - Mức độc hại: **52.2%** *(tăng từ 51.8%)*
+  - Cảnh báo (nghi ngờ + độc hại): **89.2%** *(tăng từ 88.4%)*
+  - Mức độc hại: **52.6%** *(tăng từ 52.2%)*
 - **`data/holdout_2026.csv` (286 URL phishing OpenPhish 2026):**
   - Random Forest Recall: **70.6% (Baseline 43 feats)** → **74.5% (+ dữ liệu 2026)** → **78.0% (223/286, 45 feats)** *(giảm 21 URL bị bỏ sót)*.
 
 ---
+
 
 ## Cấu trúc thư mục
 

@@ -184,11 +184,15 @@ with tab_scan:
         col1, col2, col3 = st.columns([1.25, 1.15, 1.1])
 
         with col1:
-            brand_flagged = bool(r.get("fake_brand") or f["is_typosquatting"])
+            brand_flagged = bool(r.get("fake_brand") or f["is_typosquatting"] or f.get("is_brand_cctld_spoof"))
+            free_host_brand_flagged = bool(f.get("is_free_host_with_brand"))
+            brand_cctld_flagged = bool(f.get("is_brand_cctld_spoof"))
             is_trusted = bool(r.get("is_trusted"))
             checks = [
                 ("Danh sách tin cậy (Whitelist)", "An toàn" if is_trusted else "Không có", "badge-ok" if is_trusted else "badge-warn"),
                 ("Giả mạo thương hiệu / Typosquat", "Phát hiện" if brand_flagged else "Không thấy", "badge-bad" if brand_flagged else "badge-ok"),
+                ("Lạm dụng free-host giả mạo brand", "Phát hiện" if free_host_brand_flagged else "Không thấy", "badge-bad" if free_host_brand_flagged else "badge-ok"),
+                ("Giả mạo brand + ccTLD/TLD lạ", "Phát hiện" if brand_cctld_flagged else "Không thấy", "badge-bad" if brand_cctld_flagged else "badge-ok"),
                 ("Dùng địa chỉ IP trực tiếp", "Phát hiện" if f["has_ip_address"] else "Không thấy", "badge-bad" if f["has_ip_address"] else "badge-ok"),
                 ("Link rút gọn (bit.ly, ...)", "Có" if f["is_shortened_url"] else "Không thấy", "badge-warn" if f["is_shortened_url"] else "badge-ok"),
                 ("Đuôi miền rủi ro (.cc, .xyz...)", "Có" if f["has_suspicious_tld"] else "Không thấy", "badge-warn" if f["has_suspicious_tld"] else "badge-ok"),
@@ -196,6 +200,7 @@ with tab_scan:
                 ("Hosting miễn phí", "Có" if f["is_free_hosting"] else "Không thấy", "badge-warn" if f["is_free_hosting"] else "badge-ok"),
                 ("Dấu hiệu cá độ / cờ bạc", "Phát hiện" if r.get("is_gambling") else "Không thấy", "badge-warn" if r.get("is_gambling") else "badge-ok"),
             ]
+
             rows_html = "".join(
                 f'<div class="check-row"><span>{name}</span><span class="{cls}">{val}</span></div>'
                 for name, val, cls in checks
