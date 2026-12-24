@@ -220,22 +220,34 @@ def extract_features(url: str) -> dict:
                     typosquat = 1
                     break
 
-    # 2 đặc trưng mới khắc phục điểm mù 2026
+        # 2 đặc trưng mới khắc phục điểm mù 2026
     is_free_host = any(host == h or host.endswith("." + h) for h in FREE_HOSTS)
     all_brands = TARGET_BRAND_KEYWORDS | set(BRANDS.keys())
-    has_brand_keyword = any(b in low for b in all_brands)
+
+    # Bỏ phần đuôi hosting miễn phí (vd: .github.io, .vercel.app) trước khi dò thương hiệu
+    host_no_free_suffix = host.lower()
+    for fh in FREE_HOSTS:
+        if host_no_free_suffix.endswith("." + fh):
+            host_no_free_suffix = host_no_free_suffix[: -(len(fh) + 1)]
+            break
+    target_for_brand = f"{host_no_free_suffix}{path}".lower()
+
+    has_brand_keyword = any(b in target_for_brand for b in all_brands)
     has_suspicious_word = any(w in low for w in SUSPICIOUS_WORDS)
     is_free_host_with_brand = int(is_free_host and (has_brand_keyword or has_suspicious_word))
 
-    # Ví dụ: roblox.com.ss, roblox.com.pt, roblox.ly, hsbc.ratereset.net
+    # Chỉ dò trên domain + subdomain (không tính phần suffix như github.io)
+    non_suffix_part = f"{subdomain}.{domain}".strip(".").lower()
     is_brand_cctld_spoof = int(
         (not official)
-        and any(b in host.lower() for b in all_brands)
+        and (not is_free_host)
+        and any(b in non_suffix_part for b in all_brands)
         and (
             suffix.count(".") >= 1  # dạng .com.ss, .com.pt, .com.kz
             or suffix.split(".")[-1] in SUSPICIOUS_TLDS
         )
     )
+
 
     return {
         # Độ dài và ký tự
