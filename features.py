@@ -19,15 +19,26 @@ FREE_HOSTS = (
     "github.io", "firebaseapp.com", "web.app", "weebly.com", "wixsite.com",
     "blogspot.com", "000webhostapp.com", "netlify.app", "vercel.app",
     "pages.dev", "workers.dev", "sites.google.com", "forms.gle",
+    # Bổ sung từ phân tích false negative 2026
+    "gitbook.io", "framer.app", "godaddysites.com", "onrender.com",
+    "trycloudflare.com", "systeme.io", "wasmer.app", "square.site",
+    "azurewebsites.net", "rehost.page", "typedream.app",
 )
 
 SUSPICIOUS_WORDS = """login verify signin bank account update secure confirm password
 billing support webscr ebayisapi bonus free lucky gift crypto wallet otp xacthuc
-xacminh dangnhap nhanqua trungthuong khuyenmai vayvon""".split()
+xacminh dangnhap nhanqua trungthuong khuyenmai vayvon appeal""".split()
 
 SUSPICIOUS_TLDS = set(
-    "cc xyz tk top gq ml cf ga ru pw work click zip mov buzz icu vip shop".split()
+    "cc xyz tk top gq ml cf ga ru pw work click zip mov buzz icu vip shop sbs homes help ly ss".split()
 )
+
+# Danh sách thương hiệu cốt lõi dự phòng (kết hợp với domain_rules.json)
+TARGET_BRAND_KEYWORDS = {
+    "roblox", "hsbc", "instagram", "walmart", "facebook", "coinbase",
+    "binance", "netflix", "amazon", "paypal", "microsoft", "apple",
+    "google", "trezor", "metamask", "kraken", "steam", "dhl", "usps", "aramex",
+}
 
 # Đọc toàn bộ danh sách tên miền từ domain_rules.json
 _RULES_PATH = Path(__file__).resolve().parent / "domain_rules.json"
@@ -209,6 +220,23 @@ def extract_features(url: str) -> dict:
                     typosquat = 1
                     break
 
+    # 2 đặc trưng mới khắc phục điểm mù 2026
+    is_free_host = any(host == h or host.endswith("." + h) for h in FREE_HOSTS)
+    all_brands = TARGET_BRAND_KEYWORDS | set(BRANDS.keys())
+    has_brand_keyword = any(b in low for b in all_brands)
+    has_suspicious_word = any(w in low for w in SUSPICIOUS_WORDS)
+    is_free_host_with_brand = int(is_free_host and (has_brand_keyword or has_suspicious_word))
+
+    # Ví dụ: roblox.com.ss, roblox.com.pt, roblox.ly, hsbc.ratereset.net
+    is_brand_cctld_spoof = int(
+        (not official)
+        and any(b in host.lower() for b in all_brands)
+        and (
+            suffix.count(".") >= 1  # dạng .com.ss, .com.pt, .com.kz
+            or suffix.split(".")[-1] in SUSPICIOUS_TLDS
+        )
+    )
+
     return {
         # Độ dài và ký tự
         "url_length": n,
@@ -248,13 +276,16 @@ def extract_features(url: str) -> dict:
         "has_risky_extension": int(path.endswith(RISKY_EXT)),
         # Danh sách và từ khóa
         "is_shortened_url": int(registered in SHORTENERS or host in SHORTENERS),
-        "is_free_hosting": int(any(host == h or host.endswith("." + h) for h in FREE_HOSTS)),
+        "is_free_hosting": int(is_free_host),
         "has_suspicious_tld": int(suffix.split(".")[-1] in SUSPICIOUS_TLDS),
-        "has_suspicious_word": int(any(w in low for w in SUSPICIOUS_WORDS)),
+        "has_suspicious_word": int(has_suspicious_word),
         "num_suspicious_words": sum(w in low for w in SUSPICIOUS_WORDS),
         # Giả mạo thương hiệu
         "brand_in_subdomain": int(brand_in_sub),
         "brand_in_domain": int(brand_in_domain),
         "brand_in_path": int(brand_in_path),
         "is_typosquatting": int(typosquat),
+        # Đặc trưng mới (2026)
+        "is_free_host_with_brand": is_free_host_with_brand,
+        "is_brand_cctld_spoof": is_brand_cctld_spoof,
     }

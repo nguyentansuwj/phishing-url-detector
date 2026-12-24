@@ -65,7 +65,7 @@ def main():
     print(f"Số dòng sau khi làm sạch: {len(df):,}")
 
     t1 = time.time()
-    print("Đang trích xuất 43 đặc trưng URL...")
+    print("Đang trích xuất 45 đặc trưng URL...")
     X, y = build_feature_matrix(df)
     groups = df["url"].map(extract_domain_group)
     print(f"Hoàn tất trích xuất sau {time.time() - t1:.1f}s | Kích thước X: {X.shape}")

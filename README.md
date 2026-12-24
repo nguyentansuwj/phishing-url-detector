@@ -6,8 +6,8 @@ Hệ thống phát hiện URL lừa đảo và độc hại chạy hoàn toàn *
 
 ## Tính năng chính
 
-- **Phân tích URL offline:** Trích xuất 43 đặc trưng cấu trúc URL (địa chỉ IP, độ dài, ký tự đặc biệt, rút gọn link, TLD rủi ro, từ khóa nhạy cảm, typosquatting giả mạo thương hiệu, hosting miễn phí, dấu hiệu cờ bạc...) mà không gửi bất kỳ request mạng nào đến URL cần kiểm tra.
-- **Mô hình Ensemble:** Kết hợp `RandomForestClassifier` (43 đặc trưng thủ công) và `TfidfVectorizer` (character n-gram) + `LogisticRegression` cho độ chính xác cao hơn so với từng mô hình đơn lẻ.
+- **Phân tích URL offline:** Trích xuất **45 đặc trưng cấu trúc URL** (địa chỉ IP, độ dài, ký tự đặc biệt, rút gọn link, TLD rủi ro mở rộng `.sbs/.homes/.help/.ly/.ss`, từ khóa nhạy cảm, typosquatting giả mạo thương hiệu, hosting miễn phí `vercel.app`/`pages.dev`/`blogspot.com`/`gitbook.io`..., dấu hiệu cờ bạc, `is_free_host_with_brand`, và `is_brand_cctld_spoof`) mà không gửi bất kỳ request mạng nào đến URL cần kiểm tra.
+- **Mô hình Ensemble:** Kết hợp `RandomForestClassifier` (45 đặc trưng thủ công) và `TfidfVectorizer` (character n-gram) + `LogisticRegression` cho khả năng phát hiện vượt trội so với từng mô hình đơn lẻ.
 - **Lưu trữ lịch sử & phản hồi (PostgreSQL):**
   - Bảng `scan_logs`: lưu URL, nhãn dự đoán, mức độ rủi ro, điểm xác suất và các dấu hiệu đáng ngờ.
   - Bảng `user_feedbacks`: lưu phản hồi báo nhầm từ người dùng để phục vụ kiểm duyệt và huấn luyện lại mô hình.
@@ -21,15 +21,32 @@ Hệ thống phát hiện URL lừa đảo và độc hại chạy hoàn toàn *
 
 ## Kết quả mô hình
 
-Huấn luyện trên tập dữ liệu đã làm sạch gồm **712,157 URL** (kết hợp `malicious_phish.csv`, Tranco, báo chí Việt Nam từ `fetch_vn_news.py`, và các nguồn URL độc hại bổ sung từ `build_extra_malicious.py`) theo phương pháp chia tách theo domain (`domain-grouped split`):
+Huấn luyện trên tập dữ liệu đã làm sạch gồm **717,388 URL** (kết hợp `malicious_phish.csv`, `extra_benign.csv` từ Tranco & báo chí Việt Nam, và `extra_malicious.csv` từ các nguồn độc hại + OpenPhish/Blackbook qua `fetch_phishing_2026.py`) theo phương pháp chia tách theo domain (`domain-grouped split`):
 
-| Mô hình | Accuracy | Precision (Malicious) | Recall (Malicious) |
-| :--- | :---: | :---: | :---: |
-| Random Forest (43 đặc trưng) | 0.80 | 0.76 | 0.60 |
-| TF-IDF + Logistic Regression | 0.88 | 0.85 | 0.81 |
-| **Ensemble (RF + TF-IDF LR)** | **0.89** | **0.89** | **0.77** |
+### Đánh giá trên tập test chung (147,312 URL, ngưỡng 0.50)
 
-*(Ở ngưỡng phân loại `0.50`, tỷ lệ dương tính giả — False Positive Rate — của mô hình Ensemble là **5.14%**.)*
+| Mô hình | Accuracy | Precision (Malicious) | Recall (Malicious) | F1-Score (Malicious) | ROC-AUC / PR-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Random Forest (45 đặc trưng) | 0.75 | 0.81 | 0.42 | 0.56 | 0.8319 / 0.7702 |
+| TF-IDF + Logistic Regression | 0.83 | 0.77 | 0.79 | 0.78 | 0.9081 / 0.8579 |
+| **Ensemble (RF + TF-IDF LR)** | **0.83** | **0.80** | **0.72** | **0.76** | **0.9148 / 0.8689** |
+
+### Đánh giá theo ngưỡng của Ensemble (RF + TF-IDF)
+
+| Ngưỡng | Precision | Recall | Báo nhầm (FPR) |
+| :---: | :---: | :---: | :---: |
+| **0.70** | **0.9267** | 0.4106 | **1.93%** |
+| **0.50** | 0.8044 | 0.7201 | 10.38% |
+| **0.40** | 0.7569 | 0.8322 | 15.84% |
+| **0.30** | 0.6796 | 0.9122 | 25.50% |
+
+### Đánh giá trên các tập kiểm thử độc lập (Holdout)
+
+- **`data/holdout_new.csv` (1,000 URL độc hại):**
+  - Cảnh báo (nghi ngờ + độc hại): **88.4%** *(tăng từ 87.5%)*
+  - Mức độc hại: **52.2%** *(tăng từ 51.8%)*
+- **`data/holdout_2026.csv` (286 URL phishing OpenPhish 2026):**
+  - Random Forest Recall: **70.6% (Baseline 43 feats)** → **74.5% (+ dữ liệu 2026)** → **78.0% (223/286, 45 feats)** *(giảm 21 URL bị bỏ sót)*.
 
 ---
 
@@ -41,13 +58,14 @@ phishing-url-detector/
 ├── api.py                   # Backend REST API FastAPI (cổng 8000)
 ├── db.py                    # Quản lý schema và truy vấn PostgreSQL
 ├── predict.py               # Logic dự đoán và kết hợp mô hình
-├── features.py              # Trích xuất 43 đặc trưng cấu trúc URL
+├── features.py              # Trích xuất 45 đặc trưng cấu trúc URL
 ├── config.py                # Đường dẫn và cấu hình chung
 ├── data_loader.py           # Đọc và làm sạch dữ liệu huấn luyện
 ├── train.py                 # Huấn luyện và lưu model.joblib, model_text.joblib
 ├── evaluate_holdout.py      # Đánh giá mô hình trên tập holdout
 ├── fetch_tranco.py          # Thu thập domain sạch từ Tranco
 ├── fetch_vn_news.py         # Thu thập URL báo chí Việt Nam hợp lệ
+├── fetch_phishing_2026.py   # Thu thập feed phishing 2026 (lọc trùng với holdout)
 ├── build_extra_malicious.py # Thu thập thêm dữ liệu URL độc hại
 ├── test_features.py         # Unit test cho trích xuất đặc trưng
 ├── test_predict.py          # Unit test cho logic dự đoán
