@@ -1,27 +1,31 @@
 from pathlib import Path
 import pandas as pd
 
-from config import EXTRA_MALICIOUS_PATH, FEEDBACK_PATH
+from config import EXTRA_MALICIOUS_PATH, FEEDBACK_PATH, TINNHIEMMANG_PATH
 from features import extract_features, strip_scheme_and_www
 
 
 def load_and_clean_data(
     filepath,
     extra_benign_path=None,
-    extra_malicious_path=EXTRA_MALICIOUS_PATH,
+    extra_malicious_path=None,
+    tinnhiemmang_path=None,
     sample_size=None,
     random_state=42,
     feedback_path=FEEDBACK_PATH,
 ) -> pd.DataFrame:
     df = pd.read_csv(filepath)
 
-    for extra_path in (extra_benign_path, extra_malicious_path):
+    for extra_path in (extra_benign_path, extra_malicious_path, tinnhiemmang_path):
         if extra_path and Path(extra_path).exists():
             extra_df = pd.read_csv(extra_path)
+            if "type" not in extra_df.columns:
+                extra_df["type"] = "phishing"
             df = pd.concat([df, extra_df], ignore_index=True)
             print(f"Đã nạp thêm {len(extra_df):,} dòng từ {extra_path}")
         elif extra_path:
             print(f"CẢNH BÁO: không tìm thấy {extra_path}, bỏ qua.")
+
 
     # Nhãn đã được admin duyệt ghi đè nhãn cũ của cùng URL
     if feedback_path and Path(feedback_path).exists():

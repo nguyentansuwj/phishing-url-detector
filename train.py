@@ -19,6 +19,7 @@ from config import (
     EXTRA_BENIGN_PATH,
     MODEL_PATH,
     MODEL_TEXT_PATH,
+    TINNHIEMMANG_PATH,
     WARNING_THRESHOLD,
 )
 from data_loader import build_feature_matrix, load_and_clean_data
@@ -61,7 +62,12 @@ def print_auc_summary(name: str, y_true, y_prob):
 def main():
     t0 = time.time()
     print(f"Đang nạp dữ liệu từ: {DATA_PATH}...")
-    df = load_and_clean_data(DATA_PATH, extra_benign_path=EXTRA_BENIGN_PATH, sample_size=None)
+    df = load_and_clean_data(
+        DATA_PATH, 
+        extra_benign_path=EXTRA_BENIGN_PATH,
+        extra_malicious_path=EXTRA_MALICIOUS_PATH,
+        tinnhiemmang_path=TINNHIEMMANG_PATH,
+        sample_size=None)
     print(f"Số dòng sau khi làm sạch: {len(df):,}")
 
     t1 = time.time()
