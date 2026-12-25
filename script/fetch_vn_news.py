@@ -14,7 +14,7 @@ RSS_FEEDS = [
     "https://dantri.com.vn/rss/the-gioi.rss",
 ]
 
-OUT_PATH = Path(__file__).resolve().parent / "data" / "extra_benign.csv"
+OUT_PATH = Path(__file__).resolve().parent.parent / "data" / "extra_benign.csv"
 OUT_PATH.parent.mkdir(exist_ok=True)
 urls = set()
 

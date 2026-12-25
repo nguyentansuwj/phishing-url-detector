@@ -11,7 +11,7 @@ import pandas as pd
 from features import BRANDS, strip_scheme_and_www
 from train import extract_domain_group
 
-DATA = Path(__file__).resolve().parent / "data"
+DATA = Path(__file__).resolve().parent.parent / "data"
 FEEDS = [
     "https://openphish.com/feed.txt",
     "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-links-ACTIVE.txt",

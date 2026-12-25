@@ -1,0 +1,626 @@
+# === AI (5) ===
+anthropic.com|AI
+chatgpt.com|AI
+claude.ai|AI
+huggingface.co|AI
+openai.com|AI
+
+# === AI / Data (5) ===
+kaggle.com|AI / Data
+pytorch.org|AI / Data
+scikit-learn.org|AI / Data
+streamlit.io|AI / Data
+tensorflow.org|AI / Data
+
+# === BHXH Việt Nam (2) ===
+baohiemxahoi.gov.vn|BHXH Việt Nam
+dichvucong.baohiemxahoi.gov.vn|BHXH Việt Nam
+
+# === Bán lẻ (43) ===
+24hstore.vn|Bán lẻ
+adidas.com.vn|Bán lẻ
+anphatpc.com.vn|Bán lẻ
+avakids.com|Bán lẻ
+bibomart.com.vn|Bán lẻ
+biti.com.vn|Bán lẻ
+bitis.com.vn|Bán lẻ
+canifa.com|Bán lẻ
+cellphones.com.vn|Bán lẻ
+concung.com|Bán lẻ
+coolmate.me|Bán lẻ
+decathlon.vn|Bán lẻ
+didongviet.vn|Bán lẻ
+dienmaycholon.vn|Bán lẻ
+dienmayxanh.com|Bán lẻ
+doji.vn|Bán lẻ
+fptshop.com.vn|Bán lẻ
+gearvn.com|Bán lẻ
+hacom.vn|Bán lẻ
+hm.com|Bán lẻ
+hoanghamobile.com|Bán lẻ
+jysk.vn|Bán lẻ
+kidsplaza.vn|Bán lẻ
+mediamart.vn|Bán lẻ
+memoryzone.com.vn|Bán lẻ
+minhtuanmobile.com|Bán lẻ
+nguyenkim.com|Bán lẻ
+nhaxinh.com|Bán lẻ
+nike.com|Bán lẻ
+phongvu.vn|Bán lẻ
+pico.vn|Bán lẻ
+pnj.com.vn|Bán lẻ
+routine.vn|Bán lẻ
+sjc.com.vn|Bán lẻ
+thegioididong.com|Bán lẻ
+thinkpro.vn|Bán lẻ
+tinhocngoisao.com|Bán lẻ
+topzone.vn|Bán lẻ
+uniqlo.com|Bán lẻ
+viettelstore.vn|Bán lẻ
+xgear.net|Bán lẻ
+yody.vn|Bán lẻ
+zara.com|Bán lẻ
+
+# === Bảo hiểm (15) ===
+aia.com.vn|Bảo hiểm
+baoviet.com.vn|Bảo hiểm
+bic.vn|Bảo hiểm
+bvl.com.vn|Bảo hiểm
+chubb.com|Bảo hiểm
+dai-ichi-life.com.vn|Bảo hiểm
+fwd.com.vn|Bảo hiểm
+generali.vn|Bảo hiểm
+hanwhalife.com.vn|Bảo hiểm
+manulife.com.vn|Bảo hiểm
+mic.vn|Bảo hiểm
+prudential.com.vn|Bảo hiểm
+pti.com.vn|Bảo hiểm
+pvi.com.vn|Bảo hiểm
+sunlife.com.vn|Bảo hiểm
+
+# === Bộ Công Thương (2) ===
+moit.gov.vn|Bộ Công Thương
+online.gov.vn|Bộ Công Thương
+
+# === Bộ Công an (3) ===
+bocongan.gov.vn|Bộ Công an
+canhsatpccc.gov.vn|Bộ Công an
+mps.gov.vn|Bộ Công an
+
+# === Bộ GD&ĐT (2) ===
+moet.gov.vn|Bộ GD&ĐT
+thisinh.thitotnghiepthpt.edu.vn|Bộ GD&ĐT
+
+# === Bộ GTVT (4) ===
+caa.gov.vn|Bộ GTVT
+drvn.gov.vn|Bộ GTVT
+mt.gov.vn|Bộ GTVT
+vr.org.vn|Bộ GTVT
+
+# === Bộ KH&CN (3) ===
+ipvietnam.gov.vn|Bộ KH&CN
+most.gov.vn|Bộ KH&CN
+mst.gov.vn|Bộ KH&CN
+
+# === Bộ KH&ĐT (4) ===
+dangkykinhdoanh.gov.vn|Bộ KH&ĐT
+gso.gov.vn|Bộ KH&ĐT
+mpi.gov.vn|Bộ KH&ĐT
+muasamcong.mpi.gov.vn|Bộ KH&ĐT
+
+# === Bộ LĐ-TB&XH (1) ===
+molisa.gov.vn|Bộ LĐ-TB&XH
+
+# === Bộ NN&PTNT (1) ===
+mard.gov.vn|Bộ NN&PTNT
+
+# === Bộ Ngoại giao (2) ===
+lanhsuvietnam.gov.vn|Bộ Ngoại giao
+mofa.gov.vn|Bộ Ngoại giao
+
+# === Bộ TN&MT (2) ===
+monre.gov.vn|Bộ TN&MT
+nchmf.gov.vn|Bộ TN&MT
+
+# === Bộ TT&TT (4) ===
+ais.gov.vn|Bộ TT&TT
+mic.gov.vn|Bộ TT&TT
+ncsc.gov.vn|Bộ TT&TT
+vncert.vn|Bộ TT&TT
+
+# === Bộ Tài chính (3) ===
+mof.gov.vn|Bộ Tài chính
+ssc.gov.vn|Bộ Tài chính
+vst.mof.gov.vn|Bộ Tài chính
+
+# === Bộ Y tế (3) ===
+dav.gov.vn|Bộ Y tế
+moh.gov.vn|Bộ Y tế
+vncdc.gov.vn|Bộ Y tế
+
+# === Chính phủ (33) ===
+angiang.gov.vn|Chính phủ
+bacninh.gov.vn|Chính phủ
+baochinhphu.vn|Chính phủ
+baria-vungtau.gov.vn|Chính phủ
+bentre.gov.vn|Chính phủ
+binhdinh.gov.vn|Chính phủ
+bqp.vn|Chính phủ
+bvhttdl.gov.vn|Chính phủ
+camau.gov.vn|Chính phủ
+cema.gov.vn|Chính phủ
+chinhphu.vn|Chính phủ
+congbao.chinhphu.vn|Chính phủ
+daklak.gov.vn|Chính phủ
+gialai.gov.vn|Chính phủ
+haiduong.gov.vn|Chính phủ
+hungyen.gov.vn|Chính phủ
+kiengiang.gov.vn|Chính phủ
+lamdong.gov.vn|Chính phủ
+longan.gov.vn|Chính phủ
+moc.gov.vn|Chính phủ
+moha.gov.vn|Chính phủ
+moj.gov.vn|Chính phủ
+nghean.gov.vn|Chính phủ
+quangninh.gov.vn|Chính phủ
+sav.gov.vn|Chính phủ
+tayninh.gov.vn|Chính phủ
+thainguyen.gov.vn|Chính phủ
+thanhhoa.gov.vn|Chính phủ
+thanhtra.gov.vn|Chính phủ
+tiengiang.gov.vn|Chính phủ
+vbpl.vn|Chính phủ
+vinhphuc.gov.vn|Chính phủ
+vpcp.chinhphu.vn|Chính phủ
+
+# === Chứng khoán (9) ===
+bsc.com.vn|Chứng khoán
+fpts.com.vn|Chứng khoán
+hsc.com.vn|Chứng khoán
+mbs.com.vn|Chứng khoán
+ssi.com.vn|Chứng khoán
+tcbs.com.vn|Chứng khoán
+vcsc.com.vn|Chứng khoán
+vndirect.com.vn|Chứng khoán
+vps.com.vn|Chứng khoán
+
+# === Cloud (6) ===
+aws.amazon.com|Cloud
+azure.microsoft.com|Cloud
+cloud.google.com|Cloud
+digitalocean.com|Cloud
+neon.tech|Cloud
+vngcloud.vn|Cloud
+
+# === Công cụ (3) ===
+atlassian.com|Công cụ
+notion.so|Công cụ
+slack.com|Công cụ
+
+# === Công nghệ (29) ===
+acer.com|Công nghệ
+adobe.com|Công nghệ
+amd.com|Công nghệ
+apple.com|Công nghệ
+asus.com|Công nghệ
+bkav.com.vn|Công nghệ
+cisco.com|Công nghệ
+dell.com|Công nghệ
+fpt-software.com|Công nghệ
+google.com|Công nghệ
+google.com.vn|Công nghệ
+hp.com|Công nghệ
+ibm.com|Công nghệ
+icloud.com|Công nghệ
+intel.com|Công nghệ
+kms-technology.com|Công nghệ
+lenovo.com|Công nghệ
+lg.com|Công nghệ
+microsoft.com|Công nghệ
+nvidia.com|Công nghệ
+oracle.com|Công nghệ
+qualcomm.com|Công nghệ
+salesforce.com|Công nghệ
+samsung.com|Công nghệ
+sap.com|Công nghệ
+sony.com|Công nghệ
+tma.com.vn|Công nghệ
+vmware.com|Công nghệ
+xiaomi.com|Công nghệ
+
+# === Cảnh sát giao thông (1) ===
+csgt.vn|Cảnh sát giao thông
+
+# === Cổng thanh toán (5) ===
+alepay.vn|Cổng thanh toán
+nganluong.vn|Cổng thanh toán
+onepay.vn|Cổng thanh toán
+payoo.vn|Cổng thanh toán
+vnpay.vn|Cổng thanh toán
+
+# === Dịch vụ công (3) ===
+data.gov.vn|Dịch vụ công
+dichvucong.gov.vn|Dịch vụ công
+vneid.gov.vn|Dịch vụ công
+
+# === Dịch vụ công TP.HCM (1) ===
+dichvucong.hochiminhcity.gov.vn|Dịch vụ công TP.HCM
+
+# === Giáo dục (100) ===
+acm.org|Giáo dục
+agu.edu.vn|Giáo dục
+ajc.edu.vn|Giáo dục
+aof.edu.vn|Giáo dục
+arxiv.org|Giáo dục
+buh.edu.vn|Giáo dục
+cam.ac.uk|Giáo dục
+cambridge.org|Giáo dục
+coursera.org|Giáo dục
+ctu.edu.vn|Giáo dục
+dav.edu.vn|Giáo dục
+dlu.edu.vn|Giáo dục
+dthu.edu.vn|Giáo dục
+due.udn.vn|Giáo dục
+duolingo.com|Giáo dục
+dut.udn.vn|Giáo dục
+duytan.edu.vn|Giáo dục
+edx.org|Giáo dục
+eiu.edu.vn|Giáo dục
+fpt.edu.vn|Giáo dục
+ftu.edu.vn|Giáo dục
+fulbright.edu.vn|Giáo dục
+gdu.edu.vn|Giáo dục
+hanu.edu.vn|Giáo dục
+harvard.edu|Giáo dục
+haui.edu.vn|Giáo dục
+hcmiu.edu.vn|Giáo dục
+hcmuaf.edu.vn|Giáo dục
+hcmue.edu.vn|Giáo dục
+hcmulaw.edu.vn|Giáo dục
+hcmus.edu.vn|Giáo dục
+hcmussh.edu.vn|Giáo dục
+hcmut.edu.vn|Giáo dục
+hcmute.edu.vn|Giáo dục
+hiu.vn|Giáo dục
+hlu.edu.vn|Giáo dục
+hmu.edu.vn|Giáo dục
+hnue.edu.vn|Giáo dục
+hoasen.edu.vn|Giáo dục
+hueuni.edu.vn|Giáo dục
+huflit.edu.vn|Giáo dục
+hup.edu.vn|Giáo dục
+hus.vnu.edu.vn|Giáo dục
+hust.edu.vn|Giáo dục
+hutech.edu.vn|Giáo dục
+hvnh.edu.vn|Giáo dục
+ieee.org|Giáo dục
+ielts.org|Giáo dục
+iuh.edu.vn|Giáo dục
+khanacademy.org|Giáo dục
+lhu.edu.vn|Giáo dục
+mit.edu|Giáo dục
+nature.com|Giáo dục
+neu.edu.vn|Giáo dục
+ntt.edu.vn|Giáo dục
+ntu.edu.vn|Giáo dục
+nuce.edu.vn|Giáo dục
+ou.edu.vn|Giáo dục
+ox.ac.uk|Giáo dục
+oxfordlearnersdictionaries.com|Giáo dục
+phenikaa-uni.edu.vn|Giáo dục
+pnt.edu.vn|Giáo dục
+ptit.edu.vn|Giáo dục
+rmit.edu.vn|Giáo dục
+sch.ac.kr|Giáo dục
+scholar.google.com|Giáo dục
+sciencedirect.com|Giáo dục
+sgu.edu.vn|Giáo dục
+springer.com|Giáo dục
+stanford.edu|Giáo dục
+tdmu.edu.vn|Giáo dục
+tdtu.edu.vn|Giáo dục
+thanglong.edu.vn|Giáo dục
+tmu.edu.vn|Giáo dục
+tnu.edu.vn|Giáo dục
+tvu.edu.vn|Giáo dục
+uah.edu.vn|Giáo dục
+udemy.com|Giáo dục
+udn.vn|Giáo dục
+ueb.vnu.edu.vn|Giáo dục
+uef.edu.vn|Giáo dục
+ueh.edu.vn|Giáo dục
+uel.edu.vn|Giáo dục
+uet.vnu.edu.vn|Giáo dục
+ufm.edu.vn|Giáo dục
+uit.edu.vn|Giáo dục
+ulis.vnu.edu.vn|Giáo dục
+ump.edu.vn|Giáo dục
+ussh.vnu.edu.vn|Giáo dục
+usth.edu.vn|Giáo dục
+utc.edu.vn|Giáo dục
+uth.edu.vn|Giáo dục
+vanlanguni.edu.vn|Giáo dục
+vimaru.edu.vn|Giáo dục
+vinhuni.edu.vn|Giáo dục
+vinuni.edu.vn|Giáo dục
+vku.udn.vn|Giáo dục
+vnu.edu.vn|Giáo dục
+vnua.edu.vn|Giáo dục
+vnuhcm.edu.vn|Giáo dục
+
+# === Hạ tầng (1) ===
+cloudflare.com|Hạ tầng
+
+# === Hệ điều hành (4) ===
+debian.org|Hệ điều hành
+fedoraproject.org|Hệ điều hành
+kernel.org|Hệ điều hành
+ubuntu.com|Hệ điều hành
+
+# === Họp trực tuyến (1) ===
+zoom.us|Họp trực tuyến
+
+# === Lập trình (40) ===
+bitbucket.org|Lập trình
+code.visualstudio.com|Lập trình
+codeforces.com|Lập trình
+crates.io|Lập trình
+developer.mozilla.org|Lập trình
+docker.com|Lập trình
+geeksforgeeks.org|Lập trình
+git-scm.com|Lập trình
+github.com|Lập trình
+gitlab.com|Lập trình
+golang.org|Lập trình
+hackerrank.com|Lập trình
+jenkins.io|Lập trình
+jetbrains.com|Lập trình
+kubernetes.io|Lập trình
+leetcode.com|Lập trình
+maven.apache.org|Lập trình
+mongodb.com|Lập trình
+mysql.com|Lập trình
+nestjs.com|Lập trình
+nextjs.org|Lập trình
+nodejs.org|Lập trình
+npmjs.com|Lập trình
+nuget.org|Lập trình
+packagist.org|Lập trình
+postgresql.org|Lập trình
+postman.com|Lập trình
+prisma.io|Lập trình
+pypi.org|Lập trình
+python.org|Lập trình
+react.dev|Lập trình
+redis.io|Lập trình
+rust-lang.org|Lập trình
+spring.io|Lập trình
+stackexchange.com|Lập trình
+stackoverflow.com|Lập trình
+swagger.io|Lập trình
+terraform.io|Lập trình
+typescriptlang.org|Lập trình
+w3schools.com|Lập trình
+
+# === Mỹ phẩm (7) ===
+guardian.com.vn|Mỹ phẩm
+hasaki.vn|Mỹ phẩm
+innisfree.vn|Mỹ phẩm
+sephora.vn|Mỹ phẩm
+sociolla.com|Mỹ phẩm
+thefaceshop.com.vn|Mỹ phẩm
+watsons.vn|Mỹ phẩm
+
+# === Ngân hàng (54) ===
+abbank.vn|Ngân hàng
+acb.com.vn|Ngân hàng
+agribank.com.vn|Ngân hàng
+anz.com|Ngân hàng
+bacabank.com.vn|Ngân hàng
+bankofamerica.com|Ngân hàng
+baovietbank.vn|Ngân hàng
+bidv.com.vn|Ngân hàng
+bvbank.net.vn|Ngân hàng
+cbbank.vn|Ngân hàng
+citibank.com.vn|Ngân hàng
+db.com|Ngân hàng
+dongabank.com.vn|Ngân hàng
+eximbank.com.vn|Ngân hàng
+goldmansachs.com|Ngân hàng
+gpbank.com.vn|Ngân hàng
+hdbank.com.vn|Ngân hàng
+hlbank.com.vn|Ngân hàng
+hsbc.com.vn|Ngân hàng
+ivb.com.vn|Ngân hàng
+jpmorganchase.com|Ngân hàng
+kienlongbank.com|Ngân hàng
+lpbank.com.vn|Ngân hàng
+mbbank.com.vn|Ngân hàng
+morganstanley.com|Ngân hàng
+msb.com.vn|Ngân hàng
+namabank.com.vn|Ngân hàng
+ncb-bank.vn|Ngân hàng
+ocb.com.vn|Ngân hàng
+oceanbank.vn|Ngân hàng
+pgbank.com.vn|Ngân hàng
+publicbank.com.vn|Ngân hàng
+pvcombank.com.vn|Ngân hàng
+sacombank.com.vn|Ngân hàng
+saigonbank.com.vn|Ngân hàng
+sc.com|Ngân hàng
+seabank.com.vn|Ngân hàng
+shb.com.vn|Ngân hàng
+shinhan.com.vn|Ngân hàng
+techcombank.com|Ngân hàng
+techcombank.com.vn|Ngân hàng
+tpb.vn|Ngân hàng
+uob.com.vn|Ngân hàng
+vbsp.org.vn|Ngân hàng
+vdb.gov.vn|Ngân hàng
+vib.com.vn|Ngân hàng
+vietabank.com.vn|Ngân hàng
+vietbank.com.vn|Ngân hàng
+vietcombank.com.vn|Ngân hàng
+vietinbank.vn|Ngân hàng
+vpbank.com.vn|Ngân hàng
+vrbank.com.vn|Ngân hàng
+wellsfargo.com|Ngân hàng
+woori.com.vn|Ngân hàng
+
+# === Ngân hàng Nhà nước (2) ===
+cic.gov.vn|Ngân hàng Nhà nước
+sbv.gov.vn|Ngân hàng Nhà nước
+
+# === Ngân hàng số (3) ===
+cake.vn|Ngân hàng số
+timo.vn|Ngân hàng số
+tnex.com.vn|Ngân hàng số
+
+# === Nhà sách (6) ===
+fahasa.com|Nhà sách
+nhanam.vn|Nhà sách
+nxbkimdong.com.vn|Nhà sách
+nxbtre.com.vn|Nhà sách
+phuongnam.com.vn|Nhà sách
+thienlong.vn|Nhà sách
+
+# === Quốc hội (3) ===
+duthaoonline.quochoi.vn|Quốc hội
+quochoi.vn|Quốc hội
+quochoitv.vn|Quốc hội
+
+# === Rao vặt (4) ===
+alonhadat.com.vn|Rao vặt
+batdongsan.com.vn|Rao vặt
+chotot.com|Rao vặt
+muaban.net|Rao vặt
+
+# === Siêu thị (20) ===
+7-eleven.vn|Siêu thị
+aeon.com.vn|Siêu thị
+aeoneshop.com|Siêu thị
+annam-gourmet.com|Siêu thị
+bachhoaxanh.com|Siêu thị
+bigc.vn|Siêu thị
+circlek.com.vn|Siêu thị
+coopmart.vn|Siêu thị
+cooponline.vn|Siêu thị
+emartvietnam.com.vn|Siêu thị
+familymart.vn|Siêu thị
+go-vietnam.vn|Siêu thị
+gs25.com.vn|Siêu thị
+kingfoodmart.com|Siêu thị
+lotte.vn|Siêu thị
+lottemart.vn|Siêu thị
+ministop.vn|Siêu thị
+mmvietnam.com|Siêu thị
+satra.com.vn|Siêu thị
+winmart.vn|Siêu thị
+
+# === TMĐT (5) ===
+lazada.vn|TMĐT
+sendo.vn|TMĐT
+shopee.vn|TMĐT
+tiki.vn|TMĐT
+tiktokshop.com|TMĐT
+
+# === TMĐT quốc tế (15) ===
+1688.com|TMĐT quốc tế
+alibaba.com|TMĐT quốc tế
+aliexpress.com|TMĐT quốc tế
+amazon.com|TMĐT quốc tế
+bestbuy.com|TMĐT quốc tế
+costco.com|TMĐT quốc tế
+coupang.com|TMĐT quốc tế
+ebay.com|TMĐT quốc tế
+etsy.com|TMĐT quốc tế
+ikea.com|TMĐT quốc tế
+rakuten.co.jp|TMĐT quốc tế
+shopify.com|TMĐT quốc tế
+taobao.com|TMĐT quốc tế
+target.com|TMĐT quốc tế
+walmart.com|TMĐT quốc tế
+
+# === Thanh toán (1) ===
+napas.com.vn|Thanh toán
+
+# === Thanh toán quốc tế (10) ===
+americanexpress.com|Thanh toán quốc tế
+jcb.com|Thanh toán quốc tế
+mastercard.com|Thanh toán quốc tế
+payoneer.com|Thanh toán quốc tế
+paypal.com|Thanh toán quốc tế
+revolut.com|Thanh toán quốc tế
+stripe.com|Thanh toán quốc tế
+unionpayintl.com|Thanh toán quốc tế
+visa.com|Thanh toán quốc tế
+wise.com|Thanh toán quốc tế
+
+# === Thiết kế (2) ===
+canva.com|Thiết kế
+figma.com|Thiết kế
+
+# === Thuế điện tử (2) ===
+hoadondientu.gdt.gov.vn|Thuế điện tử
+thuedientu.gdt.gov.vn|Thuế điện tử
+
+# === Trình duyệt (4) ===
+brave.com|Trình duyệt
+coccoc.com|Trình duyệt
+mozilla.org|Trình duyệt
+opera.com|Trình duyệt
+
+# === Tòa án nhân dân (2) ===
+congbobanan.toaan.gov.vn|Tòa án nhân dân
+toaan.gov.vn|Tòa án nhân dân
+
+# === Tổng cục Hải quan (1) ===
+customs.gov.vn|Tổng cục Hải quan
+
+# === Tổng cục Thuế (1) ===
+gdt.gov.vn|Tổng cục Thuế
+
+# === UBND Bình Dương (1) ===
+binhduong.gov.vn|UBND Bình Dương
+
+# === UBND Cần Thơ (1) ===
+cantho.gov.vn|UBND Cần Thơ
+
+# === UBND Hà Nội (2) ===
+dichvucong.hanoi.gov.vn|UBND Hà Nội
+hanoi.gov.vn|UBND Hà Nội
+
+# === UBND Hải Phòng (1) ===
+haiphong.gov.vn|UBND Hải Phòng
+
+# === UBND Khánh Hòa (1) ===
+khanhhoa.gov.vn|UBND Khánh Hòa
+
+# === UBND TP.HCM (2) ===
+congdan.hochiminhcity.gov.vn|UBND TP.HCM
+hochiminhcity.gov.vn|UBND TP.HCM
+
+# === UBND Thừa Thiên Huế (1) ===
+thuathienhue.gov.vn|UBND Thừa Thiên Huế
+
+# === UBND Đà Nẵng (2) ===
+danang.gov.vn|UBND Đà Nẵng
+dichvucong.danang.gov.vn|UBND Đà Nẵng
+
+# === UBND Đồng Nai (2) ===
+dichvucong.dongnai.gov.vn|UBND Đồng Nai
+dongnai.gov.vn|UBND Đồng Nai
+
+# === Viện kiểm sát (1) ===
+vksndtc.gov.vn|Viện kiểm sát
+
+# === Ví điện tử (5) ===
+momo.vn|Ví điện tử
+shopeepay.vn|Ví điện tử
+viettelmoney.vn|Ví điện tử
+vnptmoney.vn|Ví điện tử
+zalopay.vn|Ví điện tử
+
+# === Xuất nhập cảnh (1) ===
+xuatnhapcanh.gov.vn|Xuất nhập cảnh
+
